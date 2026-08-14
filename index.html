@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Atlas Conectómico Cortical de la Cognición Humana - V20</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --graph-bg: #fafafa;
+            --panel-bg: #f8f9fa;
+            --border-color: #e0e0e0;
+            --text-main: #202124;
+            --text-secondary: #5f6368;
+            --danger-bg: #fce8e6;
+            --danger-text: #c5221f;
+            --badge-bg: #e8f0fe;
+            --badge-text: #1967d2;
+            --badge-border: #d2e3fc;
+            --font-family: 'Google Sans', 'Open Sans', Roboto, Arial, sans-serif;
+        }
+        [data-theme="dark"] {
+            --bg-color: #121212;
+            --graph-bg: #1e1e1e;
+            --panel-bg: #292a2d;
+            --border-color: #5f6368;
+            --text-main: #e8eaed;
+            --text-secondary: #9aa0a6;
+            --danger-bg: #472b29;
+            --danger-text: #f28b82;
+            --badge-bg: #1c3359;
+            --badge-text: #8ab4f8;
+            --badge-border: #284275;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: var(--font-family);
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: grid;
+            grid-template-columns: 1fr 420px;
+            grid-template-rows: auto 1fr;
+            gap: 20px;
+            height: 100vh;
+            overflow: hidden;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+        #header {
+            grid-column: 1 / -1;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        #header h1 { margin: 0 0 5px 0; font-size: 24px; font-weight: 600; letter-spacing: -0.5px; }
+        #header .subtitle { margin: 0; font-size: 12px; color: var(--text-secondary); }
+        
+        .header-actions { display: flex; gap: 10px; align-items: center; position: relative; }
+        
+        .icon-btn {
+            display: flex; align-items: center; justify-content: center;
+            width: 36px; height: 36px; padding: 0;
+            border: 1px solid var(--border-color); border-radius: 6px;
+            background: var(--panel-bg); color: var(--text-main); cursor: pointer;
+            transition: filter 0.2s ease; flex-shrink: 0;
+        }
+        .icon-btn:hover { filter: brightness(0.9); }
+        [data-theme="dark"] .icon-btn:hover { filter: brightness(1.2); }
+        
+        .share-menu {
+            display: none; position: absolute; top: 100%; right: 0; margin-top: 10px;
+            background: var(--panel-bg); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            z-index: 100; flex-direction: column; gap: 15px; align-items: center;
+        }
+        .share-menu.active { display: flex; }
+
+        #graph-wrapper {
+            position: relative; border: 1px solid var(--border-color); border-radius: 8px;
+            background: var(--graph-bg); width: 100%; height: 100%; display: flex;
+            justify-content: center; align-items: center; overflow: hidden;
+        }
+        #chart-container { width: 100%; height: 100%; }
+        
+        .floating-btn {
+            position: absolute; top: 15px; right: 15px; z-index: 10;
+            padding: 6px 12px; font-size: 11px; font-weight: 600;
+            background-color: var(--panel-bg); color: var(--text-secondary);
+            border: 1px solid var(--border-color); border-radius: 6px;
+            cursor: pointer; transition: all 0.2s ease; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            font-family: var(--font-family);
+        }
+        .floating-btn:hover { background-color: var(--border-color); color: var(--text-main); }
+        
+        #btn-legend { top: auto; bottom: 15px; left: 15px; right: auto; }
+
+        #legend-panel {
+            position: absolute; bottom: 50px; left: 15px; z-index: 10;
+            background-color: var(--panel-bg); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 15px; width: 220px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1); font-size: 12px;
+            display: none; flex-direction: column; gap: 15px;
+        }
+        #legend-panel.active { display: flex; }
+        .legend-section h4 { margin: 0 0 10px 0; font-size: 12px; color: var(--text-main); font-weight: 700; }
+        .legend-item { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; color: var(--text-main); }
+        .legend-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #5f6368; flex-shrink: 0; }
+        .legend-line { width: 20px; height: 2px; flex-shrink: 0; }
+        .line-assoc { background-color: #cbd5e0; }
+        .line-func { border-top: 2px dashed #ea4335; height: 0; background: none; }
+        .line-comis { border-top: 2px dashed #a0aec0; height: 0; background: none; }
+
+        #sidebar { display: flex; flex-direction: column; gap: 15px; overflow-y: hidden; padding-right: 5px; height: 100%; }
+        .panel { border: 1px solid var(--border-color); border-radius: 8px; padding: 15px; background-color: var(--panel-bg); }
+        #info-panel { flex-grow: 1; display: flex; flex-direction: column; overflow: hidden; }
+        #info-card { flex-grow: 1; overflow-y: auto; padding-right: 10px; }
+        h3 { margin-top: 0; margin-bottom: 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.8px; border-bottom: 2px solid var(--border-color); padding-bottom: 6px; color: var(--text-main); }
+        select {
+            padding: 8px; border: 1px solid var(--border-color); border-radius: 6px;
+            background: var(--bg-color); cursor: pointer; text-align: left; font-size: 12px;
+            color: var(--text-main); width: 100%; font-family: var(--font-family);
+        }
+        select:hover { background: var(--border-color); }
+        .field-title { font-weight: 600; color: var(--text-main); display: block; margin-bottom: 2px; font-size: 12px; }
+        .badge { display: inline-block; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; margin-top: 6px; background-color: var(--badge-bg); color: var(--badge-text); border: 1px solid var(--badge-border); }
+        #info-card p { margin: 8px 0; font-size: 13px; line-height: 1.4; color: var(--text-main); }
+        .action-group { display: flex; gap: 10px; align-items: center; width: 100%; justify-content: center;}
+
+        /* --- Modal genérico (disclaimer, autor, fuentes) --- */
+        .modal-overlay {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+            z-index: 1000; align-items: center; justify-content: center; padding: 20px;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal-box {
+            background: var(--bg-color); color: var(--text-main); border-radius: 10px;
+            max-width: 560px; width: 100%; max-height: 85vh; overflow-y: auto;
+            padding: 26px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); border: 1px solid var(--border-color);
+        }
+        .modal-box h2 { margin-top: 0; font-size: 17px; font-weight: 700; }
+        .modal-box p { font-size: 13.5px; line-height: 1.6; color: var(--text-main); }
+        .modal-box .modal-close-btn {
+            margin-top: 18px; width: 100%; padding: 11px; border-radius: 6px; border: none;
+            background: #1a73e8; color: white; font-weight: 600; font-size: 13px; cursor: pointer;
+            font-family: var(--font-family);
+        }
+        .modal-box .modal-close-btn:hover { filter: brightness(1.08); }
+        .modal-box .modal-simple-close {
+            position: absolute; top: 14px; right: 16px; background: none; border: none;
+            font-size: 20px; color: var(--text-secondary); cursor: pointer; line-height: 1;
+        }
+        .modal-box.relative { position: relative; }
+        .biblio-list { font-size: 12px; line-height: 1.5; max-height: 45vh; overflow-y: auto; padding-right: 8px; }
+        .biblio-list p { margin: 0 0 10px 0; }
+        .biblio-list strong { color: #1a73e8; }
+
+        /* --- Selector de idioma --- */
+        #langSelect {
+            height: 36px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-color);
+            background: var(--panel-bg); color: var(--text-main); font-family: var(--font-family);
+            font-size: 12px; font-weight: 600; cursor: pointer;
+        }
+
+        /* --- Botones de zoom --- */
+        .zoom-controls {
+            position: absolute; bottom: 15px; right: 15px; z-index: 10;
+            display: flex; flex-direction: column; gap: 4px;
+        }
+        .zoom-btn {
+            width: 32px; height: 32px; border-radius: 6px; border: 1px solid var(--border-color);
+            background-color: var(--panel-bg); color: var(--text-main); cursor: pointer;
+            font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05); font-family: var(--font-family);
+        }
+        .zoom-btn:hover { background-color: var(--border-color); }
+
+        /* --- Panel de controles colapsable --- */
+        #controls-panel-header {
+            display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+        }
+        #controls-panel-header h3 { margin-bottom: 0; border-bottom: none; padding-bottom: 0; flex-grow: 1; }
+        #controls-toggle-icon { transition: transform 0.2s ease; color: var(--text-secondary); font-size: 11px; }
+        #controls-toggle-icon.collapsed { transform: rotate(-90deg); }
+        #controls-panel-body { overflow: hidden; max-height: 500px; transition: max-height 0.25s ease, margin-top 0.25s ease; margin-top: 10px; }
+        #controls-panel-body.collapsed { max-height: 0; margin-top: 0; }
+
+        .biblio-footer-note {
+            flex-shrink: 0; font-size: 10.5px; color: var(--text-secondary); border-top: 1px solid var(--border-color);
+            padding-top: 8px; margin-top: 8px; line-height: 1.4;
+        }
+        .biblio-footer-note a, .biblio-footer-note button.link-btn {
+            background: none; border: none; color: #1a73e8; cursor: pointer; font-size: 10.5px; padding: 0;
+            font-family: var(--font-family); text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ===================== MODAL: DISCLAIMER ===================== -->
+    <div class="modal-overlay active" id="disclaimerModal">
+        <div class="modal-box">
+            <h2 data-i18n="disclaimer_title">Aviso Metodológico</h2>
+            <p data-i18n="disclaimer_body">La finalidad de este diagrama es REPRESENTAR, de forma práctica y simplificada mediante un modelo PROBABILÍSTICO, un sistema dinámico complejo tan vasto como la conectividad de vías asociativas de algunas de las funciones cognitivas mejor conocidas hasta la fecha. Última actualización: agosto 2026. Basado en datos extraídos del Human Connectome Project y artículos científicos públicos. Se trata de un proyecto iterativo, colaborativo y escalable. <strong>No se recomienda su uso para aplicación clínica.</strong></p>
+            <button class="modal-close-btn" id="disclaimerAcceptBtn" data-i18n="disclaimer_accept">Comprendo</button>
+        </div>
+    </div>
+
+    <!-- ===================== MODAL: AUTORES ===================== -->
+    <div class="modal-overlay" id="authorModal">
+        <div class="modal-box relative">
+            <button class="modal-simple-close" onclick="closeModal('authorModal')">&times;</button>
+            <h2 data-i18n="author_title">Autoría</h2>
+            <p>Sciarra M<sup>(1)</sup>; Bacaloni M<sup>(2)</sup>; De Battista JC<sup>(1)</sup>.</p>
+            <p style="font-size:12px; color:var(--text-secondary);">
+                (1) <span data-i18n="author_affil1">Servicio de Neurocirugía, Hospital Privado Universitario de Córdoba, Argentina.</span><br>
+                (2) <span data-i18n="author_affil2">Servicio de Neuropsicología, Hospital Privado Universitario de Córdoba, Argentina.</span>
+            </p>
+            <p style="font-size:12px;"><span class="field-title" style="display:inline;">DOI:</span> <em>…</em></p>
+        </div>
+    </div>
+
+    <!-- ===================== MODAL: FUENTES / BIBLIOGRAFÍA ===================== -->
+    <div class="modal-overlay" id="sourcesModal">
+        <div class="modal-box relative">
+            <button class="modal-simple-close" onclick="closeModal('sourcesModal')">&times;</button>
+            <h2 data-i18n="sources_title">Fuentes y Bibliografía</h2>
+            <div class="biblio-list" id="biblioListContainer"></div>
+        </div>
+    </div>
+
+    <div id="header">
+        <div>
+            <h1 data-i18n="header_title">Atlas Conectómico Cortical de la Cognición Humana</h1>
+            <p class="subtitle" data-i18n="header_subtitle">Modelo Hodotópico Perisilviano: 64 Nodos Corticales · No incluye estructuras subcorticales/profundas (tálamo, ganglios basales, hipocampo, tronco, cerebelo)</p>
+        </div>
+        <div class="header-actions">
+            <select id="langSelect" onchange="applyLanguage(this.value)" title="Idioma / Language">
+                <option value="es">ES</option>
+                <option value="en">EN</option>
+                <option value="fr">FR</option>
+                <option value="pt">PO</option>
+                <option value="de">DE</option>
+            </select>
+            <button id="themeToggle" class="icon-btn" onclick="toggleTheme()" title="Cambiar tema">
+                <svg id="icon-moon" style="display:block;" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                <svg id="icon-sun" style="display:none;" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+            </button>
+            <button id="authorBtn" class="icon-btn" onclick="openModal('authorModal')" title="Autoría">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+            </button>
+            <button id="sourcesBtn" class="icon-btn" onclick="openModal('sourcesModal')" title="Fuentes" style="width:auto; padding: 0 12px; gap:6px; font-size:12px; font-weight:600;" data-i18n="sources_btn">
+                Fuentes
+            </button>
+            <button id="shareMenuToggle" class="icon-btn" onclick="toggleShareMenu()" title="Compartir y Exportar">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+            </button>
+            
+            <div class="share-menu" id="shareMenu">
+                <div class="action-group">
+                    <button class="icon-btn" onclick="shareAtlas()" title="Copiar Enlace" style="background: #1a73e8; color: white; border-color: #1a73e8;">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+                    </button>
+                    <button class="icon-btn" onclick="downloadAtlas()" title="Descargar HTML" style="background: #34a853; color: white; border-color: #34a853;">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    </button>
+                </div>
+                <div id="qrcode" style="padding: 4px; background: white; border-radius: 4px; border: 1px solid var(--border-color);"></div>
+                <p id="shareHint" style="font-size:10.5px; color:var(--text-secondary); text-align:center; margin:0; max-width:180px; display:none;"></p>
+            </div>
+        </div>
+    </div>
+
+    <div id="graph-wrapper">
+        <button id="btn-labels" class="floating-btn" onclick="toggleLabels()">Nombres Completos</button>
+        <button id="btn-legend" class="floating-btn" onclick="toggleLegend()">Referencias</button>
+        
+        <div id="legend-panel">
+            <div class="legend-section">
+                <h4 data-i18n="legend_nodes">Nodos y Lóbulos</h4>
+                <div class="legend-item"><div class="legend-dot" style="background:#FDE293;"></div> <span data-i18n="legend_lobe_front">Lóbulo Frontal</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#8AB4F8;"></div> <span data-i18n="legend_lobe_pari">Lóbulo Parietal</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#81C995;"></div> <span data-i18n="legend_lobe_temp">Lóbulo Temporal</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#F28B82;"></div> <span data-i18n="legend_lobe_occi">Lóbulo Occipital</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#BDC1C6;"></div> <span data-i18n="legend_lobe_insu">Ínsula</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#C589E8;"></div> <span data-i18n="legend_lobe_cing">Córtex Cingulado</span></div>
+            </div>
+            <div class="legend-section">
+                <h4 data-i18n="legend_edges">Aristas y Conexiones</h4>
+                <div class="legend-item"><div class="legend-line line-assoc"></div> <span data-i18n="legend_assoc">Tracto de Asociación</span></div>
+                <div class="legend-item"><div class="legend-line line-func"></div> <span data-i18n="legend_func">Red Funcional de Gran Escala</span></div>
+                <div class="legend-item"><div class="legend-line line-comis"></div> <span data-i18n="legend_comis">Tracto Comisural</span></div>
+            </div>
+            <div class="legend-section">
+                <h4 data-i18n="legend_interaction">Interacción</h4>
+                <div class="legend-item" style="font-size:11.5px; line-height:1.4;" data-i18n="legend_interaction_text">Click sobre un nodo o tracto fija el resaltado (📌) y el panel, aunque retire el cursor. Click en un área vacía del lienzo restablece la vista.</div>
+            </div>
+        </div>
+
+        <div id="chart-container"></div>
+
+        <div class="zoom-controls">
+            <button class="zoom-btn" onclick="zoomChart(1.2)" title="Acercar (+)">+</button>
+            <button class="zoom-btn" onclick="zoomChart(1/1.2)" title="Alejar (-)">−</button>
+        </div>
+    </div>
+
+    <div id="sidebar">
+        <div class="panel">
+            <div id="controls-panel-header" onclick="toggleControlsPanel()">
+                <h3 data-i18n="controls_title">Controles de Visualización</h3>
+                <span id="controls-toggle-icon">▼</span>
+            </div>
+
+            <div id="controls-panel-body">
+                <span class="field-title" data-i18n="fx_label">Dominio Cognitivo Superior</span>
+                <select id="fx-select" onchange="filterFx(this.value)" style="margin-bottom: 8px;"></select>
+
+                <span class="field-title" data-i18n="network_label">Filtro por Meta-Redes</span>
+                <select id="network-select" onchange="filterNetwork(this.value)" style="margin-bottom: 8px;">
+                    <option value="all" data-i18n="network_all">Ver Todo el Conectoma</option>
+                    <option value="dmn">Red por Defecto (DMN)</option>
+                    <option value="ecn">Control Ejecutivo (ECN)</option>
+                    <option value="salience">Red de Saliencia</option>
+                    <option value="attention">Atencional Externa (DAN/VAN)</option>
+                    <option value="sensorimotor">Red Sensorio-Motora</option>
+                    <option value="mentalizing">Metanetworking Mentalizing</option>
+                </select>
+
+                <span class="field-title" data-i18n="tract_label">Filtro por Tractos</span>
+                <select id="tract-select" onchange="filterTract(this.value)" style="margin-bottom: 8px;"></select>
+
+                <span class="field-title" data-i18n="node_label">Filtro por Nodos Aislados</span>
+                <select id="node-select" onchange="filterNode(this.value)"></select>
+            </div>
+        </div>
+
+        <div class="panel" id="info-panel">
+            <h3 data-i18n="analysis_title">Análisis Anatómico y Funcional</h3>
+            <div id="info-card">
+                <p><i data-i18n="analysis_placeholder">Pase el cursor sobre un nodo cortical o un tracto en el gráfico para visualizar su implicación funcional y batería de mapeo. Haga click para fijar la selección.</i></p>
+            </div>
+            <div class="biblio-footer-note" data-i18n="biblio_footer">
+                Contenido basado en el Human Connectome Project y literatura científica pública — ver <button class="link-btn" onclick="openModal('sourcesModal')">Fuentes</button>.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let labelMode = 'sigla';
+        let activeFilterType = 'none';
+        let activeFilterValue = 'all';
+        let currentLang = 'es';
+        let qrGenerated = false;
+
+        // ============================================================
+        // INTERNACIONALIZACIÓN (interfaz general).
+        // Nota: por rigor clínico, el contenido neuroanatómico detallado
+        // de cada nodo (función, tractos, batería de test) permanece en
+        // español en esta versión, para evitar imprecisiones de una
+        // traducción automática de terminología médica especializada.
+        // ============================================================
+        const I18N = {
+            es: {
+                header_title: 'Atlas Conectómico Cortical de la Cognición Humana',
+                header_subtitle: 'Modelo Hodotópico Perisilviano: 64 Nodos Corticales · No incluye estructuras subcorticales/profundas (tálamo, ganglios basales, hipocampo, tronco, cerebelo)',
+                btn_full_names: 'Nombres Completos', btn_short_names: 'Siglas Cortas',
+                btn_legend: 'Referencias', legend_nodes: 'Nodos y Lóbulos', legend_lobe_front: 'Lóbulo Frontal',
+                legend_lobe_pari: 'Lóbulo Parietal', legend_lobe_temp: 'Lóbulo Temporal', legend_lobe_occi: 'Lóbulo Occipital',
+                legend_lobe_insu: 'Ínsula', legend_lobe_cing: 'Córtex Cingulado',
+                legend_edges: 'Aristas y Conexiones', legend_assoc: 'Tracto de Asociación',
+                legend_func: 'Red Funcional de Gran Escala', legend_comis: 'Tracto Comisural',
+                legend_interaction: 'Interacción',
+                legend_interaction_text: 'Click sobre un nodo o tracto fija el resaltado (📌) y el panel, aunque retire el cursor. Click en un área vacía del lienzo restablece la vista.',
+                controls_title: 'Controles de Visualización',
+                fx_label: 'Dominio Cognitivo Superior', network_label: 'Filtro por Meta-Redes',
+                network_all: 'Ver Todo el Conectoma', tract_label: 'Filtro por Tractos',
+                node_label: 'Filtro por Nodos Aislados', tract_all: 'Ver todos los tractos',
+                node_all: 'Visualizar Nodos Conectados (Seleccionar)', fx_all: 'Ver Todas las Funciones',
+                analysis_title: 'Análisis Anatómico y Funcional',
+                analysis_placeholder: 'Pase el cursor sobre un nodo cortical o un tracto en el gráfico para visualizar su implicación funcional y batería de mapeo. Haga click para fijar la selección.',
+                biblio_footer: 'Contenido basado en el Human Connectome Project y literatura científica pública — ver <button class="link-btn" onclick="openModal(\'sourcesModal\')">Fuentes</button>.',
+                disclaimer_title: 'Aviso Metodológico',
+                disclaimer_body: 'La finalidad de este diagrama es REPRESENTAR, de forma práctica y simplificada mediante un modelo PROBABILÍSTICO, un sistema dinámico complejo tan vasto como la conectividad de vías asociativas de algunas de las funciones cognitivas mejor conocidas hasta la fecha. Última actualización: agosto 2026. Basado en datos extraídos del Human Connectome Project y artículos científicos públicos. Se trata de un proyecto iterativo, colaborativo y escalable. <strong>No se recomienda su uso para aplicación clínica.</strong>',
+                disclaimer_accept: 'Comprendo',
+                author_title: 'Autoría', author_affil1: 'Servicio de Neurocirugía, Hospital Privado Universitario de Córdoba, Argentina.',
+                author_affil2: 'Servicio de Neuropsicología, Hospital Privado Universitario de Córdoba, Argentina.',
+                sources_title: 'Fuentes y Bibliografía', sources_btn: 'Fuentes',
+                share_copied: '¡Enlace copiado al portapapeles!', share_copy_manual: 'Copie el enlace manualmente:',
+                share_local_hint: 'Este archivo se está viendo localmente. Para compartir un enlace y un QR funcionales, alójelo primero en un servidor web (o use el botón de descarga).'
+            },
+            en: {
+                header_title: 'Cortical Connectomic Atlas of Human Cognition',
+                header_subtitle: 'Perisylvian Hodotopic Model: 64 Cortical Nodes · Does not include subcortical/deep structures (thalamus, basal ganglia, hippocampus, brainstem, cerebellum)',
+                btn_full_names: 'Full Names', btn_short_names: 'Short Labels',
+                btn_legend: 'Legend', legend_nodes: 'Nodes and Lobes', legend_lobe_front: 'Frontal Lobe',
+                legend_lobe_pari: 'Parietal Lobe', legend_lobe_temp: 'Temporal Lobe', legend_lobe_occi: 'Occipital Lobe',
+                legend_lobe_insu: 'Insula', legend_lobe_cing: 'Cingulate Cortex',
+                legend_edges: 'Edges and Connections', legend_assoc: 'Association Tract',
+                legend_func: 'Large-Scale Functional Network', legend_comis: 'Commissural Tract',
+                legend_interaction: 'Interaction',
+                legend_interaction_text: 'Clicking a node or tract pins the highlight (📌) and the panel, even if you move the cursor away. Clicking an empty area of the canvas resets the view.',
+                controls_title: 'Display Controls',
+                fx_label: 'Higher Cognitive Domain', network_label: 'Filter by Meta-Networks',
+                network_all: 'View Whole Connectome', tract_label: 'Filter by Tracts',
+                node_label: 'Filter by Isolated Nodes', tract_all: 'View all tracts',
+                node_all: 'Show Connected Nodes (Select)', fx_all: 'View All Functions',
+                analysis_title: 'Anatomical and Functional Analysis',
+                analysis_placeholder: 'Hover over a cortical node or a tract in the graph to view its functional implication and mapping battery. Click to pin the selection.',
+                biblio_footer: 'Content based on the Human Connectome Project and public scientific literature — see <button class="link-btn" onclick="openModal(\'sourcesModal\')">Sources</button>.',
+                disclaimer_title: 'Methodological Notice',
+                disclaimer_body: 'The purpose of this diagram is to REPRESENT, in a practical and simplified way through a PROBABILISTIC model, a dynamic system as vast and complex as the associative-pathway connectivity of some of the best-known cognitive functions to date. Last update: August 2026. Based on data drawn from the Human Connectome Project and public scientific articles. This is an iterative, collaborative and scalable project. <strong>Its use for clinical application is not recommended.</strong>',
+                disclaimer_accept: 'I understand',
+                author_title: 'Authorship', author_affil1: 'Department of Neurosurgery, Hospital Privado Universitario de Córdoba, Argentina.',
+                author_affil2: 'Department of Neuropsychology, Hospital Privado Universitario de Córdoba, Argentina.',
+                sources_title: 'Sources and References', sources_btn: 'Sources',
+                share_copied: 'Link copied to clipboard!', share_copy_manual: 'Copy the link manually:',
+                share_local_hint: 'This file is being viewed locally. To share a working link and QR code, host it on a web server first (or use the download button).'
+            },
+            fr: {
+                header_title: 'Atlas Connectomique Cortical de la Cognition Humaine',
+                header_subtitle: 'Modèle Hodotopique Périsylvien : 64 Nœuds Corticaux · N\'inclut pas les structures sous-corticales/profondes (thalamus, noyaux gris centraux, hippocampe, tronc cérébral, cervelet)',
+                btn_full_names: 'Noms Complets', btn_short_names: 'Abréviations',
+                btn_legend: 'Légende', legend_nodes: 'Nœuds et Lobes', legend_lobe_front: 'Lobe Frontal',
+                legend_lobe_pari: 'Lobe Pariétal', legend_lobe_temp: 'Lobe Temporal', legend_lobe_occi: 'Lobe Occipital',
+                legend_lobe_insu: 'Insula', legend_lobe_cing: 'Cortex Cingulaire',
+                legend_edges: 'Arêtes et Connexions', legend_assoc: 'Faisceau d\'Association',
+                legend_func: 'Réseau Fonctionnel à Grande Échelle', legend_comis: 'Faisceau Commissural',
+                legend_interaction: 'Interaction',
+                legend_interaction_text: 'Cliquer sur un nœud ou un faisceau épingle la surbrillance (📌) et le panneau, même si vous retirez le curseur. Cliquer sur une zone vide du canevas réinitialise la vue.',
+                controls_title: 'Contrôles d\'Affichage',
+                fx_label: 'Domaine Cognitif Supérieur', network_label: 'Filtrer par Méta-Réseaux',
+                network_all: 'Voir Tout le Connectome', tract_label: 'Filtrer par Faisceaux',
+                node_label: 'Filtrer par Nœuds Isolés', tract_all: 'Voir tous les faisceaux',
+                node_all: 'Afficher les Nœuds Connectés (Sélectionner)', fx_all: 'Voir Toutes les Fonctions',
+                analysis_title: 'Analyse Anatomique et Fonctionnelle',
+                analysis_placeholder: 'Survolez un nœud cortical ou un faisceau dans le graphique pour visualiser son implication fonctionnelle et sa batterie de tests. Cliquez pour épingler la sélection.',
+                biblio_footer: 'Contenu basé sur le Human Connectome Project et la littérature scientifique publique — voir <button class="link-btn" onclick="openModal(\'sourcesModal\')">Sources</button>.',
+                disclaimer_title: 'Avis Méthodologique',
+                disclaimer_body: 'Ce diagramme vise à REPRÉSENTER, de façon pratique et simplifiée au moyen d\'un modèle PROBABILISTE, un système dynamique aussi vaste et complexe que la connectivité des voies associatives de certaines des fonctions cognitives les mieux connues à ce jour. Dernière mise à jour : août 2026. Basé sur des données issues du Human Connectome Project et d\'articles scientifiques publics. Il s\'agit d\'un projet itératif, collaboratif et évolutif. <strong>Son usage clinique n\'est pas recommandé.</strong>',
+                disclaimer_accept: 'Je comprends',
+                author_title: 'Auteurs', author_affil1: 'Service de Neurochirurgie, Hospital Privado Universitario de Córdoba, Argentine.',
+                author_affil2: 'Service de Neuropsychologie, Hospital Privado Universitario de Córdoba, Argentine.',
+                sources_title: 'Sources et Bibliographie', sources_btn: 'Sources',
+                share_copied: 'Lien copié dans le presse-papiers !', share_copy_manual: 'Copiez le lien manuellement :',
+                share_local_hint: 'Ce fichier est consulté localement. Pour partager un lien et un QR fonctionnels, hébergez-le d\'abord sur un serveur web (ou utilisez le bouton de téléchargement).'
+            },
+            pt: {
+                header_title: 'Atlas Conectômico Cortical da Cognição Humana',
+                header_subtitle: 'Modelo Hodotópico Perissilviano: 64 Nós Corticais · Não inclui estruturas subcorticais/profundas (tálamo, gânglios da base, hipocampo, tronco encefálico, cerebelo)',
+                btn_full_names: 'Nomes Completos', btn_short_names: 'Siglas Curtas',
+                btn_legend: 'Legenda', legend_nodes: 'Nós e Lobos', legend_lobe_front: 'Lobo Frontal',
+                legend_lobe_pari: 'Lobo Parietal', legend_lobe_temp: 'Lobo Temporal', legend_lobe_occi: 'Lobo Occipital',
+                legend_lobe_insu: 'Ínsula', legend_lobe_cing: 'Córtex Cingulado',
+                legend_edges: 'Arestas e Conexões', legend_assoc: 'Trato de Associação',
+                legend_func: 'Rede Funcional de Grande Escala', legend_comis: 'Trato Comissural',
+                legend_interaction: 'Interação',
+                legend_interaction_text: 'Clicar num nó ou trato fixa o realce (📌) e o painel, mesmo ao retirar o cursor. Clicar numa área vazia da tela restaura a vista.',
+                controls_title: 'Controles de Visualização',
+                fx_label: 'Domínio Cognitivo Superior', network_label: 'Filtro por Meta-Redes',
+                network_all: 'Ver Todo o Conectoma', tract_label: 'Filtro por Tratos',
+                node_label: 'Filtro por Nós Isolados', tract_all: 'Ver todos os tratos',
+                node_all: 'Visualizar Nós Conectados (Selecionar)', fx_all: 'Ver Todas as Funções',
+                analysis_title: 'Análise Anatômica e Funcional',
+                analysis_placeholder: 'Passe o cursor sobre um nó cortical ou um trato no gráfico para visualizar sua implicação funcional e bateria de mapeamento. Clique para fixar a seleção.',
+                biblio_footer: 'Conteúdo baseado no Human Connectome Project e na literatura científica pública — ver <button class="link-btn" onclick="openModal(\'sourcesModal\')">Fontes</button>.',
+                disclaimer_title: 'Aviso Metodológico',
+                disclaimer_body: 'A finalidade deste diagrama é REPRESENTAR, de forma prática e simplificada por meio de um modelo PROBABILÍSTICO, um sistema dinâmico tão vasto e complexo quanto a conectividade das vias associativas de algumas das funções cognitivas mais bem conhecidas até o momento. Última atualização: agosto de 2026. Baseado em dados extraídos do Human Connectome Project e de artigos científicos públicos. Trata-se de um projeto iterativo, colaborativo e escalável. <strong>Não é recomendado seu uso para aplicação clínica.</strong>',
+                disclaimer_accept: 'Compreendo',
+                author_title: 'Autoria', author_affil1: 'Serviço de Neurocirurgia, Hospital Privado Universitario de Córdoba, Argentina.',
+                author_affil2: 'Serviço de Neuropsicologia, Hospital Privado Universitario de Córdoba, Argentina.',
+                sources_title: 'Fontes e Bibliografia', sources_btn: 'Fontes',
+                share_copied: 'Link copiado para a área de transferência!', share_copy_manual: 'Copie o link manualmente:',
+                share_local_hint: 'Este arquivo está sendo visualizado localmente. Para compartilhar um link e um QR funcionais, hospede-o primeiro num servidor web (ou use o botão de download).'
+            },
+            de: {
+                header_title: 'Kortikaler Konnektom-Atlas der menschlichen Kognition',
+                header_subtitle: 'Perisylvisches Hodotopisches Modell: 64 kortikale Knoten · Enthält keine subkortikalen/tiefen Strukturen (Thalamus, Basalganglien, Hippocampus, Hirnstamm, Kleinhirn)',
+                btn_full_names: 'Vollständige Namen', btn_short_names: 'Kurzbezeichnungen',
+                btn_legend: 'Legende', legend_nodes: 'Knoten und Lappen', legend_lobe_front: 'Frontallappen',
+                legend_lobe_pari: 'Parietallappen', legend_lobe_temp: 'Temporallappen', legend_lobe_occi: 'Okzipitallappen',
+                legend_lobe_insu: 'Insula', legend_lobe_cing: 'Cingulärer Kortex',
+                legend_edges: 'Kanten und Verbindungen', legend_assoc: 'Assoziationsbahn',
+                legend_func: 'Großskaliges Funktionsnetzwerk', legend_comis: 'Kommissurale Bahn',
+                legend_interaction: 'Interaktion',
+                legend_interaction_text: 'Ein Klick auf einen Knoten oder eine Bahn fixiert die Hervorhebung (📌) und das Panel, auch wenn der Cursor entfernt wird. Ein Klick auf eine leere Fläche setzt die Ansicht zurück.',
+                controls_title: 'Anzeigesteuerung',
+                fx_label: 'Höhere kognitive Domäne', network_label: 'Filter nach Meta-Netzwerken',
+                network_all: 'Gesamtes Konnektom anzeigen', tract_label: 'Filter nach Bahnen',
+                node_label: 'Filter nach isolierten Knoten', tract_all: 'Alle Bahnen anzeigen',
+                node_all: 'Verbundene Knoten anzeigen (auswählen)', fx_all: 'Alle Funktionen anzeigen',
+                analysis_title: 'Anatomische und Funktionelle Analyse',
+                analysis_placeholder: 'Fahren Sie mit dem Cursor über einen kortikalen Knoten oder eine Bahn im Diagramm, um dessen funktionelle Bedeutung und Mapping-Testbatterie zu sehen. Klicken Sie, um die Auswahl zu fixieren.',
+                biblio_footer: 'Inhalt basierend auf dem Human Connectome Project und öffentlicher wissenschaftlicher Literatur — siehe <button class="link-btn" onclick="openModal(\'sourcesModal\')">Quellen</button>.',
+                disclaimer_title: 'Methodischer Hinweis',
+                disclaimer_body: 'Der Zweck dieses Diagramms besteht darin, mittels eines PROBABILISTISCHEN Modells auf praktische und vereinfachte Weise ein so umfangreiches und komplexes dynamisches System wie die Konnektivität assoziativer Bahnen einiger der bislang bestbekannten kognitiven Funktionen DARZUSTELLEN. Letzte Aktualisierung: August 2026. Basierend auf Daten aus dem Human Connectome Project und öffentlichen wissenschaftlichen Artikeln. Es handelt sich um ein iteratives, kollaboratives und skalierbares Projekt. <strong>Eine klinische Anwendung wird nicht empfohlen.</strong>',
+                disclaimer_accept: 'Verstanden',
+                author_title: 'Autorenschaft', author_affil1: 'Abteilung für Neurochirurgie, Hospital Privado Universitario de Córdoba, Argentinien.',
+                author_affil2: 'Abteilung für Neuropsychologie, Hospital Privado Universitario de Córdoba, Argentinien.',
+                sources_title: 'Quellen und Literatur', sources_btn: 'Quellen',
+                share_copied: 'Link in die Zwischenablage kopiert!', share_copy_manual: 'Link manuell kopieren:',
+                share_local_hint: 'Diese Datei wird lokal angezeigt. Um einen funktionsfähigen Link und QR-Code zu teilen, hosten Sie sie zunächst auf einem Webserver (oder nutzen Sie die Download-Schaltfläche).'
+            }
+        };
+
+        function applyLanguage(lang) {
+            currentLang = lang;
+            document.documentElement.lang = lang;
+            document.getElementById('langSelect').value = lang;
+            const dict = I18N[lang];
+
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (dict[key] !== undefined) el.innerHTML = dict[key];
+            });
+            document.querySelectorAll('[data-i18n-opt]').forEach(el => {
+                const key = el.getAttribute('data-i18n-opt');
+                if (dict[key] !== undefined) el.textContent = dict[key];
+            });
+
+            document.getElementById('btn-labels').innerText = labelMode === 'sigla' ? dict.btn_full_names : dict.btn_short_names;
+            document.getElementById('btn-legend').innerText = dict.btn_legend;
+
+            // Si el menú de compartir está abierto, refrescar el aviso/QR con el idioma nuevo
+            if (document.getElementById('shareMenu').classList.contains('active')) refreshShareState();
+
+            if (typeof defaultCardHtml === 'function' && !pinnedCardActive()) {
+                document.getElementById('info-card').innerHTML = defaultCardHtml();
+            }
+        }
+
+        function pinnedCardActive() {
+            return typeof pinned !== 'undefined' && pinned !== null;
+        }
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            const sun = document.getElementById('icon-sun');
+            const moon = document.getElementById('icon-moon');
+
+            if (html.getAttribute('data-theme') === 'dark') {
+                html.removeAttribute('data-theme');
+                sun.style.display = 'none';
+                moon.style.display = 'block';
+            } else {
+                html.setAttribute('data-theme', 'dark');
+                sun.style.display = 'block';
+                moon.style.display = 'none';
+            }
+            refreshView();
+        }
+
+        function toggleLabels() {
+            labelMode = labelMode === 'sigla' ? 'full' : 'sigla';
+            document.getElementById('btn-labels').innerText = labelMode === 'sigla' ? (I18N[currentLang].btn_full_names || 'Nombres Completos') : (I18N[currentLang].btn_short_names || 'Siglas Cortas');
+            refreshView();
+        }
+
+        function toggleShareMenu() {
+            const menu = document.getElementById('shareMenu');
+            const willOpen = !menu.classList.contains('active');
+            menu.classList.toggle('active');
+            if (willOpen) refreshShareState();
+        }
+
+        function toggleLegend() {
+            document.getElementById('legend-panel').classList.toggle('active');
+        }
+
+        function toggleControlsPanel() {
+            const body = document.getElementById('controls-panel-body');
+            const icon = document.getElementById('controls-toggle-icon');
+            body.classList.toggle('collapsed');
+            icon.classList.toggle('collapsed');
+        }
+
+        // --- Modales (disclaimer / autoría / fuentes) ---
+        function openModal(id) { document.getElementById(id).classList.add('active'); }
+        function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+        document.getElementById('disclaimerAcceptBtn').addEventListener('click', () => closeModal('disclaimerModal'));
+
+        ['authorModal', 'sourcesModal'].forEach(id => {
+            document.getElementById(id).addEventListener('click', (e) => { if (e.target.id === id) closeModal(id); });
+        });
+
+        document.addEventListener('click', function(event) {
+            const shareMenu = document.getElementById('shareMenu');
+            const shareToggle = document.getElementById('shareMenuToggle');
+            if (!shareMenu.contains(event.target) && !shareToggle.contains(event.target)) {
+                shareMenu.classList.remove('active');
+            }
+
+            const legendPanel = document.getElementById('legend-panel');
+            const legendToggle = document.getElementById('btn-legend');
+            if (!legendPanel.contains(event.target) && !legendToggle.contains(event.target)) {
+                legendPanel.classList.remove('active');
+            }
+        });
+
+        // --- Compartir / QR (corregido) ---
+        // Antes: el QR se generaba una única vez al cargar la página usando
+        // window.location.href, sin contemplar el caso de archivo local
+        // (file://) y sin volver a generarse si el menú se abría más de una
+        // vez (lo que producía QRs apilados). Ahora se regenera cada vez que
+        // se abre el menú y se avisa si la página no está alojada en un
+        // servidor web (un QR de una ruta local no es compartible).
+        function refreshShareState() {
+            const qrContainer = document.getElementById('qrcode');
+            const hint = document.getElementById('shareHint');
+            const isLocalFile = window.location.protocol === 'file:';
+
+            qrContainer.innerHTML = '';
+            hint.style.display = 'none';
+
+            if (isLocalFile) {
+                qrContainer.style.display = 'none';
+                hint.textContent = I18N[currentLang].share_local_hint || 'Este archivo se está viendo localmente. Para compartir un enlace y un QR funcionales, alójelo primero en un servidor web (o use el botón de descarga).';
+                hint.style.display = 'block';
+            } else {
+                qrContainer.style.display = 'block';
+                new QRCode(qrContainer, {
+                    text: window.location.href,
+                    width: 90,
+                    height: 90,
+                    colorDark: "#000000",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.L
+                });
+            }
+        }
+
+        function fallbackShare(url) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url)
+                    .then(() => alert(I18N[currentLang].share_copied || '¡Enlace copiado al portapapeles!'))
+                    .catch(() => promptShare(url));
+            } else {
+                promptShare(url);
+            }
+        }
+        function promptShare(url) {
+            window.prompt((I18N[currentLang].share_copy_manual || 'Copie el enlace manualmente:'), url);
+        }
+        function shareAtlas() {
+            const url = window.location.href;
+            if (window.location.protocol === 'file:') {
+                alert(I18N[currentLang].share_local_hint || 'Este archivo se está viendo localmente. Para compartir un enlace funcional, alójelo primero en un servidor web (o use el botón de descarga).');
+                return;
+            }
+            if (navigator.share) {
+                navigator.share({ title: 'Atlas Conectómico', text: 'Atlas interactivo', url: url }).catch(() => fallbackShare(url));
+            } else {
+                fallbackShare(url);
+            }
+        }
+        
+        function downloadAtlas() {
+            const htmlContent = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], {type: 'text/html;charset=utf-8'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Atlas_Conectomico_Cortical_Cognicion_V20.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // --- Zoom del diagrama ---
+        // Corrección: la acción 'graphRoam' de ECharts requiere un punto de
+        // origen (originX/originY) en coordenadas de píxel del contenedor.
+        // Sin ese origen, el factor de zoom se aplica sobre un punto
+        // indefinido y la transformación resultante puede colapsar todo el
+        // grafo fuera de la vista (o a NaN), haciéndolo "desaparecer".
+        function zoomChart(factor) {
+            const rect = chartDom.getBoundingClientRect();
+            myChart.dispatchAction({
+                type: 'graphRoam',
+                zoom: factor,
+                originX: rect.width / 2,
+                originY: rect.height / 2
+            });
+        }
+
+        const chartDom = document.getElementById('chart-container');
+        const myChart = echarts.init(chartDom);
+        const centerX = 500, centerY = 500, radius = 350;
+
+        const colors = { front: '#FDE293', temp: '#81C995', pari: '#8AB4F8', insu: '#BDC1C6', occi: '#F28B82', cing: '#C589E8' };
+        const lobeNames = { cing: 'Córtex Cingulado', front: 'Lóbulo Frontal', insu: 'Ínsula', temp: 'Lóbulo Temporal', pari: 'Lóbulo Parietal', occi: 'Lóbulo Occipital' };
+
+        // Topografía del Cuerpo Calloso en 5 segmentos (Hofer & Frahm, Neuroimage 2006),
+        // con correlato clínico de síndromes de desconexión callosa (Gazzaniga 2000; Bogen 1993).
+        const ccSegmentNames = {
+            'I':   'I. Genu / Prefrontal rostral',
+            'II':  'II. Cuerpo rostral / Premotor-AMS',
+            'III': 'III. Cuerpo medio / Motor (precentral)',
+            'IV':  'IV. Cuerpo posterior / Sensorial (postcentral)',
+            'V':   'V. Istmo-Esplenio / Parieto-témporo-occipital'
+        };
+        const ccSegmentClinical = {
+            'I':   'Desconexión prefrontal: síndrome disejecutivo bilateral y descoordinación conductual/afectiva interhemisférica.',
+            'II':  'Síndrome de la mano disociada/ajena de tipo FRONTAL: conflicto intermanual y descoordinación bimanual (Síndrome de AMS bilateral).',
+            'III': 'Síndrome de la mano disociada o alienada — variante callosal clásica (Gazzaniga 2000).',
+            'IV':  'Anomia y heminegligencia táctil cruzadas (desconexión sensorial parietal).',
+            'V':   'Alexia sin agrafia, agrafia de la mano no dominante y anomia visual cruzada — segmento de MENOR redundancia y MAYOR riesgo de desconexión permanente (Dejerine; Park 2012 DTT).'
+        };
+
+        const baseParcels = [
+            { id: 'M1_Rostro', lobe: 'front', name: 'M1-Rostro', fullName: 'Córtex motor primario del rostro', fxHI: 'Ejecución motora facial y articulación fonatoria primaria', fxHD: 'Ejecución motora facial y simetría mímica contralateral', tract1: 'Tracto Córticobulbar', tract2: 'FA Segmento Anterior', ccSegment: 'III', test: 'Contracción motora facial provocada (EMG) / Mueca facial a la orden durante conteo', des: 'Contracción tónica o arresto motor facial contralateral; disartria por arresto orofacial' },
+            { id: 'M1_Mano', lobe: 'front', name: 'M1-Mano', fullName: 'Córtex motor primario de la mano', fxHI: 'Ejecución motora somatotópica y destreza digital contralateral', fxHD: 'Ejecución motora somatotópica y destreza digital contralateral', tract1: 'Tracto Córticoespinal', tract2: 'Fibras en U Somatosensoriales', ccSegment: 'III', test: 'Contracción motora provocada (EMG de mano) / Finger tapping continuo', des: 'Sacudida motora o parálisis transitoria de la mano contralateral (arresto motor puro, sin bloqueo del lenguaje)' },
+            { id: 'M1_Tronco', lobe: 'front', name: 'M1-Tronco', fullName: 'Córtex motor primario del tronco', fxHI: 'Control motor axial y estabilidad postural postural', fxHD: 'Control motor axial y estabilidad postural postural', tract1: 'Tracto Córticoespinal', tract2: 'Fibras en U Transversas', ccSegment: 'III', test: 'Contracción motora provocada (EMG de tronco) / Contracción abdominal a la orden', des: 'Contracción tónica axial o arresto postural transitorio' },
+            { id: 'M1_Pierna', lobe: 'front', name: 'M1-Pierna', fullName: 'Córtex motor primario de la pierna', fxHI: 'Ejecución motora del miembro inferior contralateral', fxHD: 'Ejecución motora del miembro inferior contralateral', tract1: 'Tracto Córticoespinal', tract2: 'Cuerpo Calloso', ccSegment: 'III', test: 'Contracción motora provocada (EMG de pierna) / Movimiento activo de tobillo a la orden', des: 'Sacudida o arresto motor transitorio del miembro inferior contralateral' },
+            { id: 'PMd', lobe: 'front', name: 'PMd', fullName: 'Córtex premotor dorsal', fxHI: 'Planificación motora compleja y secuenciación de movimientos', fxHD: 'Orientación espacial del movimiento y soporte de la red de atención dorsal', tract1: 'SLF I', tract2: 'SFOF', ccSegment: 'II', test: 'Secuencia motora de Luria (puño-canto-palma) durante DES', des: 'Desorganización de secuencias motoras complejas, sin déficit motor elemental' },
+            { id: 'PMv', lobe: 'front', name: 'PMv', fullName: 'Córtex premotor ventral', fxHI: 'Planificación motora del habla y ejecución ventral', fxHD: 'Planificación y coordinación motora ventral con orientación visoespacial', tract1: 'SLF III', tract2: 'FAT', ccSegment: 'II', test: 'Conteo continuo con monitoreo de arresto motor / Diadococinesia bucofacial', des: 'Arresto motor orofacial y de la mano contralateral ("speech arrest" de causa motora, no lingüística)' },
+            { id: 'AMS', lobe: 'front', name: 'AMS', fullName: 'Área motora suplementaria', fxHI: 'Iniciación del habla y planificación de secuencias motoras complejas', fxHD: 'Iniciación motora voluntaria y control del movimiento bimanual', tract1: 'FAT', tract2: 'Cuerpo Calloso', ccSegment: 'II', test: 'Habla automática (conteo/días de la semana) continua / Movimientos bimanuales alternantes', des: 'Síndrome de AMS: arresto del habla y/o del movimiento bimanual voluntario, sin afasia verdadera' },
+            { id: 'pre_AMS', lobe: 'front', name: 'pre-AMS', fullName: 'Área pre-suplementaria', fxHI: 'Control inhibitorio motor y conectividad con la fluencia del habla', fxHD: 'Control inhibitorio complejo y soporte de capacidades de mentalización', tract1: 'FAT', tract2: 'Conexiones Córtico-Estríadas', ccSegment: 'II', test: 'Tarea Go/No-Go simplificada a pie de cama', des: 'Perseveración motora / bloqueo del control inhibitorio (hallazgo inconstante en DES breve)' },
+            { id: 'COF', lobe: 'front', name: 'COF', fullName: 'Campo ocular frontal', fxHI: 'Movimientos oculares sacádicos y alternancia atencional', fxHD: 'Fijación visual controlada, switching atencional y red ejecutiva central', tract1: 'SLF II', tract2: 'Tracto Córticotectal', ccSegment: 'II', test: 'Seguimiento visual de un objetivo en movimiento durante DES', des: 'Desviación oculomotora tónica contralateral / arresto de la búsqueda sacádica' },
+            { id: 'CPFDL', lobe: 'front', name: 'CPFDL', fullName: 'Córtex prefrontal dorsolateral', fxHI: 'Procesamiento semántico y control ejecutivo eficiente', fxHD: 'Regulación de la orientación espacial y control ejecutivo visoespacial', tract1: 'SLF II', tract2: 'IFOF Dorsal', ccSegment: 'II', test: 'Conteo continuo con distractor simple (interferencia breve)', des: 'Lapsos atencionales/lentificación de la tarea en curso; rara vez afasia franca' },
+            { id: 'CPFVL', lobe: 'front', name: 'CPFVL', fullName: 'Córtex prefrontal ventrolateral', fxHI: 'Procesamiento fonológico y soporte de la fluencia lingüística ventral', fxHD: 'Control inhibitorio cognitivo y soporte de habilidades sociales', tract1: 'SLF III', tract2: 'Fibras en U', ccSegment: 'II', test: 'Denominación de objetos (DO-80) durante conteo', des: 'Parafasias fonémicas leves o bloqueo articulatorio transitorio' },
+            { id: 'BA44', lobe: 'front', name: 'BA44', fullName: 'Área 44 (Pars opercularis)', fxHI: 'Coordinación, iniciación y planificación fonética del lenguaje', fxHD: 'Modulación de la prosodia y capacidades de mentalización de bajo nivel', tract1: 'FA Segmento Anterior', tract2: 'FAT', ccSegment: 'II', test: 'Conteo continuo con monitoreo estricto de arresto del habla', des: 'Anartria/arresto motor del habla (Broca motor), sin bloqueo cognitivo-lingüístico' },
+            { id: 'BA45', lobe: 'front', name: 'BA45', fullName: 'Área 45 (Pars triangularis)', fxHI: 'Procesamiento semántico, selección léxica y asociación conceptual', fxHD: 'Procesamiento de la pragmática del lenguaje y reconocimiento emocional', tract1: 'IFOF Ventral', tract2: 'FA Segmento Longo', ccSegment: 'II', test: 'Denominación de objetos (Boston/DO-80)', des: 'Parafasias semánticas y anomia por bloqueo de selección léxica' },
+            { id: 'BA47', lobe: 'front', name: 'BA47', fullName: 'Área 47 (Pars orbitalis)', fxHI: 'Asociación semántica abstracta y control fonológico específico', fxHD: 'Cognición social, empatía emocional y regulación de impulsos', tract1: 'Fibras en U', tract2: 'IFOF Ventral', tract3: 'UF', ccSegment: 'I', test: 'PPTT abreviado (2 láminas) / Denominación de objetos', des: 'Parafasias semánticas y errores de asociación conceptual' },
+            { id: 'CPFR', lobe: 'front', name: 'CPFR', fullName: 'Córtex prefrontal rostral', fxHI: 'Planificación ejecutiva, monitorización y flexibilidad cognitiva', fxHD: 'Organización conductual ejecutiva y procesamiento de la mentalización', tract1: 'Radiación Talámica Anterior', tract2: 'Cuerpo Calloso', ccSegment: 'I', test: 'Sin tarea DES estándar validada — mapeo por riesgo anatómico y monitoreo conductual', des: 'Perseveración conductual leve; una DES breve suele ser insuficiente para objetivar déficit disejecutivo' },
+            { id: 'CPFm', lobe: 'front', name: 'CPFm', fullName: 'Córtex prefrontal medial', fxHI: 'Regulación del comportamiento general y mentalización', fxHD: 'Teoría de la mente, empatía cognitiva y reconocimiento emocional', tract1: 'Fascículo Cingulado', tract2: 'Cuerpo Calloso', ccSegment: 'I', test: 'Reconocimiento de emoción facial simplificado (2-3 láminas)', des: 'Bloqueo transitorio de la mentalización (hallazgo infrecuente y sutil en DES breve)' },
+            { id: 'CPFVM', lobe: 'front', name: 'CPFVM', fullName: 'Córtex prefrontal ventromedial', fxHI: 'Procesamiento de toma de decisiones e integración conductual', fxHD: 'Empatía emocional profunda, toma de decisiones y regulación afectiva', tract1: 'Fibras en U', tract2: 'Fascículo Cingulado', ccSegment: 'I', test: 'Sin tarea DES estándar validada — mapeo por riesgo anatómico', des: 'Cambios conductuales sutiles, raramente objetivables con una DES breve' },
+            { id: 'COFl', lobe: 'front', name: 'COFl', fullName: 'Córtex orbitofrontal lateral', fxHI: 'Aprendizaje por reversión y adecuación cognitiva ante contingencias', fxHD: 'Evaluación de riesgos conductuales y extinción de respuestas', tract1: 'Fibras en U', tract2: 'IFOF Ventral', tract3: 'UF', ccSegment: 'I', test: 'Sin tarea DES estándar validada — mapeo por riesgo anatómico', des: 'Sin correlato motor/lingüístico agudo objetivable con DES breve' },
+            { id: 'COFm', lobe: 'front', name: 'COFm', fullName: 'Córtex orbitofrontal medial', fxHI: 'Procesamiento del valor de recompensa y motivación adaptativa', fxHD: 'Procesamiento del valor de recompensa y motivación adaptativa', tract1: 'Fibras en U', tract2: 'Conexiones Estríato-Palidales', tract3: 'UF', ccSegment: 'I', test: 'Sin tarea DES estándar validada — mapeo por riesgo anatómico', des: 'Sin correlato agudo objetivable con DES breve' },
+            { id: 'CFB', lobe: 'front', name: 'CFB', fullName: 'Córtex frontobasal', fxHI: 'Olfación primaria e identificación discriminativa de estímulos', fxHD: 'Olfación primaria e identificación discriminativa de estímulos', tract1: 'Fibras en U', tract2: 'Estría Olfatoria', ccSegment: 'I', test: 'Sin tarea DES funcional — estructura de riesgo anatómico', des: 'Sin correlato agudo objetivable con DES breve' },
+            { id: 'OPF', lobe: 'front', name: 'OPF', fullName: 'Opérculo frontal perirrolándico', fxHI: 'Planificación de la articulación motora y deglución voluntaria', fxHD: 'Coordinación de la motilidad velopalatina y deglución', tract1: 'SLF III', tract2: 'FA Segmento Anterior', ccSegment: 'I', test: 'Deglución voluntaria a la orden / Diadococinesia', des: 'Arresto de la deglución o de la motilidad velopalatina' },
+            { id: 'OF', lobe: 'front', name: 'OF', fullName: 'Opérculo frontal', fxHI: 'Fluidez verbal y control motopropagador', fxHD: 'Modulación prosódica del habla', tract1: 'SLF III', tract2: 'Cápsula Externa', ccSegment: 'IV', test: 'Diadococinesia (pa-ta-ka) bajo estimulación', des: 'Arresto motor bucofonatorio / disartria transitoria' },
+            
+            { id: 'Ida', lobe: 'insu', name: 'Ida', fullName: 'Ínsula anterior dorsal', fxHI: 'Programática del lenguaje y saliencia multimodal', fxHD: 'Integración Social Brain y flexibilidad social', tract1: 'Fibras en U', tract2: 'Radiación Talámica', ccSegment: 'III', test: 'Conteo continuo con monitoreo fino del arresto del habla', des: 'Arresto del habla con conservación de la función motora (distinto del arresto motor puro de BA44)' },
+            { id: 'Iva', lobe: 'insu', name: 'Iva', fullName: 'Ínsula anterior ventral', fxHI: 'Interocepción y procesamiento afectivo', fxHD: 'Procesamiento afectivo central y respuesta asco', tract1: 'Fibras en U', tract2: 'Fibras Amigdalinas', tract3: 'UF', ccSegment: 'III', test: 'Interrogatorio directo de sensación subjetiva durante DES', des: 'Sensación visceral/autonómica referida (taquicardia, náusea, malestar epigástrico); raramente objetivable' },
+            { id: 'Ip', lobe: 'insu', name: 'Ip', fullName: 'Ínsula posterior', fxHI: 'Integración termoalgésica y somatosensorial', fxHD: 'Integración termoalgésica y visceral', tract1: 'SLF', tract2: 'Cápsula Extrema', ccSegment: 'IV', test: 'Interrogatorio sensitivo directo durante DES', des: 'Parestesias o dolor referido contralateral' },
+            { id: 'GIC', lobe: 'insu', name: 'GIC', fullName: 'Giros insulares cortos', fxHI: 'Coordinación saliencia lingüística anterior', fxHD: 'Procesamiento polimodal demandas sociales', tract1: 'Cápsula Externa', tract2: 'Fibras en U', ccSegment: 'III', test: 'Monitoreo clínico general (motor, lenguaje y sensitivo) durante DES', des: 'Sin correlato motor/lingüístico agudo consistente y específico' },
+            { id: 'GIL', lobe: 'insu', name: 'GIL', fullName: 'Giro insular largo', fxHI: 'Mapeo sensitivomotor', fxHD: 'Mapeo sensitivomotor y redes asociativas', tract1: 'Cápsula Extrema', tract2: 'Radiación Talámica', ccSegment: 'IV', test: 'Interrogatorio sensitivo directo durante DES', des: 'Parestesias segmentarias contralaterales' },
+
+            { id: 'OT', lobe: 'temp', name: 'OT', fullName: 'Opérculo temporal', fxHI: 'Integración auditivo-insular y decodificación', fxHD: 'Monitorización acústica voz y social-brain', tract1: 'FA Segmento Posterior', tract2: 'ILF', ccSegment: 'V', test: 'Comprensión de órdenes simples durante DES', des: 'Alucinosis auditiva simple o bloqueo momentáneo de la comprensión auditiva' },
+            { id: 'A1', lobe: 'temp', name: 'A1', fullName: 'Córtex auditivo primario', fxHI: 'Procesamiento auditivo primario y análisis tonotópico', fxHD: 'Procesamiento auditivo primario y análisis tonotópico', tract1: 'Radiación Acústica', tract2: 'SLF', ccSegment: 'IV', test: 'Interrogatorio subjetivo auditivo durante DES', des: 'Acúfeno o distorsión auditiva subjetiva transitoria' },
+            { id: 'A2', lobe: 'temp', name: 'A2', fullName: 'Córtex auditivo secundario', fxHI: 'Discriminación fonémica y evaluación fonológica', fxHD: 'Percepción prosódica y agnosia auditiva', tract1: 'ILF', tract2: 'FA Segmento Posterior', ccSegment: 'V', test: 'Repetición breve de pares mínimos / pseudopalabras', des: 'Parafasias fonémicas o falla en la discriminación fonémica' },
+            { id: 'PT', lobe: 'temp', name: 'PT', fullName: 'Plano temporal', fxHI: 'Discriminación fonológica y asimetría del lenguaje', fxHD: 'Percepción de tonalidad y localización acústica', tract1: 'FA Segmento Posterior', tract2: 'MDLF', ccSegment: 'V', test: 'Repetición breve de pares mínimos', des: 'Falla en la discriminación fonológica fina' },
+            { id: 'GTS', lobe: 'temp', name: 'GTS', fullName: 'Giro temporal superior', fxHI: 'Comprensión auditiva del lenguaje (Wernicke)', fxHD: 'Procesamiento emocional acústico y amusia', tract1: 'FA Segmento Longo', tract2: 'MDLF', tract3: 'SLF-tp', ccSegment: 'V', test: 'Comprensión de órdenes simples / Token Test abreviado', des: 'Afasia de comprensión (jergafasia receptiva) y parafasias' },
+            { id: 'GTM', lobe: 'temp', name: 'GTM', fullName: 'Giro temporal medio', fxHI: 'Recuperación léxica y aprendizaje verbal', fxHD: 'Procesamiento semántico visual y memoria autobiográfica', tract1: 'ILF', tract2: 'MDLF', ccSegment: 'V', test: 'Denominación de objetos (Boston/DO-80)', des: 'Anomia franca por bloqueo de recuperación léxica' },
+            { id: 'GTI', lobe: 'temp', name: 'GTI', fullName: 'Giro temporal inferior', fxHI: 'Recuperación léxica vía ventral e identificación semántica', fxHD: 'Procesamiento red de caras y contenido visual emocional', tract1: 'ILF', tract2: 'IFOF Ventral', ccSegment: 'V', test: 'Denominación de objetos (Boston/DO-80)', des: 'Parafasias semánticas' },
+            { id: 'GF', lobe: 'temp', name: 'GF', fullName: 'Giro fusiforme', fxHI: 'Procesamiento visual de palabras (VWFA)', fxHD: 'Reconocimiento de rostros (Red de Caras)', tract1: 'ILF', tract2: 'IFOF Ventral', ccSegment: 'V', test: 'Lectura en voz alta de palabras breves', des: 'Alexia transitoria (bloqueo del área de forma visual de la palabra)' },
+            { id: 'PolT', lobe: 'temp', name: 'PolT', fullName: 'Polo temporal', fxHI: 'Denominación nombres propios y memoria conceptual', fxHD: 'Reconocimiento básico de emociones', tract1: 'Fibras en U', tract2: 'ILF', tract3: 'UF', ccSegment: 'V', test: 'Denominación de personajes/rostros familiares', des: 'Anomia de nombres propios' },
+            { id: 'EC', lobe: 'temp', name: 'EC', fullName: 'Córtex entorrinal', fxHI: 'Consolidación memoria episódica a largo plazo', fxHD: 'Consolidación memoria episódica a largo plazo', tract1: 'Fórnix', tract2: 'Fascículo Cingulado', ccSegment: 'V', test: 'Sin tarea DES aguda validada — riesgo mnésico diferido, no agudo', des: 'Sin correlato agudo objetivable; el efecto amnésico requiere evaluación diferida' },
+            { id: 'PRC', lobe: 'temp', name: 'PRC', fullName: 'Córtex perirrinal', fxHI: 'Memoria de reconocimiento y asociación de objetos', fxHD: 'Memoria de reconocimiento visual y familiaridad', tract1: 'Fibras en U', tract2: 'ILF', ccSegment: 'V', test: 'Sin tarea DES aguda validada — riesgo mnésico diferido', des: 'Sin correlato agudo objetivable con DES breve' },
+            { id: 'PHG', lobe: 'temp', name: 'PHG', fullName: 'Giro parahipocampal', fxHI: 'Codificación contextual y topográfica', fxHD: 'Orientación topográfica y escenas visuales', tract1: 'Fascículo Cingulado', tract2: 'Fórnix', ccSegment: 'V', test: 'Sin tarea DES aguda validada — riesgo mnésico/topográfico diferido', des: 'Sin correlato agudo objetivable con DES breve' },
+            { id: 'CPir', lobe: 'temp', name: 'CPir', fullName: 'Córtex piriforme', fxHI: 'Discriminación olfatoria cualitativa', fxHD: 'Discriminación olfatoria cualitativa', tract1: 'Estría Olfatoria', tract2: 'Fibras en U', ccSegment: 'I', test: 'Sin tarea DES funcional — estructura de riesgo anatómico', des: 'Sin correlato agudo objetivable con DES breve' },
+
+            { id: 'S1_Rostro', lobe: 'pari', name: 'S1-Rostro', fullName: 'Córtex somatosensorial primario del rostro', fxHI: 'Procesamiento primario faciolingual', fxHD: 'Procesamiento primario faciolingual', tract1: 'Radiación Talámica', tract2: 'Fibras en U', ccSegment: 'IV', test: 'Interrogatorio sensitivo directo durante DES', des: 'Parestesias faciolinguales contralaterales' },
+            { id: 'S1_Mano', lobe: 'pari', name: 'S1-Mano', fullName: 'Córtex somatosensorial primario de la mano', fxHI: 'Procesamiento discriminativo digital y estereognosia', fxHD: 'Procesamiento discriminativo digital y estereognosia', tract1: 'Radiación Talámica', tract2: 'Fibras en U', ccSegment: 'IV', test: 'Interrogatorio sensitivo directo / estereognosia breve', des: 'Parestesias digitales contralaterales' },
+            { id: 'S1_Tronco', lobe: 'pari', name: 'S1-Tronco', fullName: 'Córtex somatosensorial primario del tronco', fxHI: 'Procesamiento primario del tronco', fxHD: 'Procesamiento primario del tronco', tract1: 'Radiación Talámica', tract2: 'Fibras en U', ccSegment: 'IV', test: 'Interrogatorio sensitivo directo durante DES', des: 'Parestesias troncales contralaterales' },
+            { id: 'S1_Pierna', lobe: 'pari', name: 'S1-Pierna', fullName: 'Córtex somatosensorial primario pierna', fxHI: 'Procesamiento propiocepción miembro inferior', fxHD: 'Procesamiento propiocepción miembro inferior', tract1: 'Radiación Talámica', tract2: 'Cuerpo Calloso', ccSegment: 'IV', test: 'Interrogatorio sensitivo directo durante DES', des: 'Parestesias del miembro inferior contralateral' },
+            { id: 'SPL_Ant', lobe: 'pari', name: 'SPL-Ant', fullName: 'Córtex parietal superior anterior', fxHI: 'Cinestesia y planificación ideomotora', fxHD: 'Guía visoespacial y prevención ataxia óptica', tract1: 'SLF I', tract2: 'Radiación Talámica', ccSegment: 'IV', test: 'Imitación de gestos simples / posición articular', des: 'Apraxia ideomotora transitoria o errores de posición articular' },
+            { id: 'SPL_Post', lobe: 'pari', name: 'SPL-Post', fullName: 'Córtex parietal superior posterior', fxHI: 'Planificación espacial de gestos', fxHD: 'Orientación de líneas y procesamiento visoespacial', tract1: 'SFOF', tract2: 'SLF II', tract3: 'SLF-tp', ccSegment: 'V', test: 'Bisección de líneas simplificada a pie de cama', des: 'Negligencia visoespacial transitoria contralateral' },
+            { id: 'IPL_Ant', lobe: 'pari', name: 'IPL-Ant', fullName: 'Giro Supramarginal', fxHI: 'Procesamiento fonológico y repetición', fxHD: 'Atención espacial y prevención desatención', tract1: 'SLF III', tract2: 'FA Segmento Anterior', ccSegment: 'IV', test: 'Repetición breve de pseudopalabras', des: 'Parafasias fonémicas o falla de repetición' },
+            { id: 'IPL_Post', lobe: 'pari', name: 'IPL-Post', fullName: 'Giro Angular', fxHI: 'Sintaxis, cálculo aritmético y comprensión', fxHD: 'Orientación visoespacial pura y monitorización', tract1: 'FA Segmento Posterior', tract2: 'IFOF Dorsal', ccSegment: 'V', test: 'Cálculo simple (resta de un dígito) / Denominación de objetos', des: 'Acalculia y/o parafasias; desorientación derecha-izquierda transitoria' },
+            { id: 'OP', lobe: 'pari', name: 'OP / S2', fullName: 'Opérculo parietal / Córtex somatosensorial 2', fxHI: 'Discriminación somatosensorial secundaria', fxHD: 'Reconocimiento táctil complejo', tract1: 'Fibras Opérculo-Insulares', tract2: 'Radiación Talámica', ccSegment: 'IV', test: 'Interrogatorio sensitivo directo / reconocimiento de texturas simples', des: 'Parestesias táctiles complejas contralaterales' },
+            { id: 'PCUN', lobe: 'pari', name: 'PCUN', fullName: 'Precúneo', fxHI: 'Recuerdos autobiográficos y mentalización', fxHD: 'Imaginería visoespacial orientada', tract1: 'Fascículo Cingulado', tract2: 'Cuerpo Calloso', ccSegment: 'V', test: 'Sin tarea DES aguda estándar validada', des: 'Bloqueo de recuperación autobiográfica (hallazgo infrecuente en DES breve)' },
+
+            { id: 'V1', lobe: 'occi', name: 'V1', fullName: 'Córtex visual primario', fxHI: 'Procesamiento retinotópico y fluidez de lectura', fxHD: 'Procesamiento retinotópico y cognición visual', tract1: 'Radiación Óptica', tract2: 'Cuerpo Calloso', ccSegment: 'V', test: 'Interrogatorio de fenómenos visuales subjetivos durante DES', des: 'Fosfenos o escotoma transitorio' },
+            { id: 'V2', lobe: 'occi', name: 'V2', fullName: 'Córtex visual secundario', fxHI: 'Análisis de características y contornos', fxHD: 'Análisis de características y contornos', tract1: 'Radiación Óptica', tract2: 'Cuerpo Calloso', ccSegment: 'V', test: 'Interrogatorio visual subjetivo durante DES', des: 'Distorsión de contornos o formas simples' },
+            { id: 'V3', lobe: 'occi', name: 'V3', fullName: 'Área visual 3', fxHI: 'Integración visual asociativa', fxHD: 'Análisis visual estructural y atención izquierda', tract1: 'IFOF Dorsal', tract2: 'Radiación Óptica', ccSegment: 'V', test: 'Reconocimiento de formas simples durante DES', des: 'Alteración de la integración visual compleja' },
+            { id: 'V4', lobe: 'occi', name: 'V4', fullName: 'Área visual 4', fxHI: 'Percepción de color y constancia cromática', fxHD: 'Percepción de color y constancia cromática', tract1: 'ILF', tract2: 'IFOF Ventral', ccSegment: 'V', test: 'Denominación de colores simples', des: 'Alteración cromática subjetiva transitoria (discromatopsia)' },
+            { id: 'V5', lobe: 'occi', name: 'V5', fullName: 'Área visual 5 / MT', fxHI: 'Procesamiento del movimiento visual', fxHD: 'Procesamiento del movimiento visual', tract1: 'Haz Occipitotemporal Vertical', tract2: 'ILF', ccSegment: 'V', test: 'Seguimiento de un estímulo en movimiento', des: 'Alteración de la percepción de movimiento (acinetopsia transitoria)' },
+            { id: 'LOC', lobe: 'occi', name: 'LOC', fullName: 'Córtex occipital lateral', fxHI: 'Unión de estructura geométrica y significado', fxHD: 'Análisis estructural desde perspectivas inusuales', tract1: 'IFOF Dorsal', tract2: 'Cuerpo Calloso', ccSegment: 'V', test: 'Reconocimiento de objetos simples durante DES', des: 'Agnosia visual transitoria para formas' },
+            { id: 'GL', lobe: 'occi', name: 'GL', fullName: 'Giro lingual', fxHI: 'Ortografía visual posterior para lectura continua', fxHD: 'Discriminación colores y contenido emocional', tract1: 'ILF', tract2: 'Radiación Óptica', ccSegment: 'V', test: 'Lectura en voz alta breve', des: 'Alexia transitoria' },
+            { id: 'CUN', lobe: 'occi', name: 'CUN', fullName: 'Cúneo', fxHI: 'Cuadrante visual inferior contralateral', fxHD: 'Cuadrante visual inferior contralateral', tract1: 'Cuerpo Calloso', tract2: 'Radiación Óptica', ccSegment: 'V', test: 'Confrontación de campo visual simple', des: 'Escotoma cuadrántico transitorio' },
+
+            { id: 'sgACC', lobe: 'cing', name: 'sgACC', fullName: 'Cíngulo anterior subgenual (Vogt: Región 1 — Anterior)', fxHI: 'Circuito visceromotor/autonómico: regulación del estado de ánimo y del comportamiento afectivo-motivacional (diana de neuromodulación en depresión resistente, Cg25)', fxHD: 'Regulación autonómica neurovegetativa y del tono afectivo basal', tract1: 'Fascículo Cingulado', tract2: 'Fibras en U', ccSegment: 'I', test: 'Monitoreo de frecuencia cardíaca/presión arterial durante DES', des: 'Sin correlato agudo objetivable con DES breve (efecto autonómico sutil)' },
+            { id: 'rACC', lobe: 'cing', name: 'rACC', fullName: 'Cíngulo anterior pregenual (Vogt: Región 1 — Anterior)', fxHI: 'Monitorización del conflicto cognitivo-emocional y procesamiento de estímulos de valencia positiva', fxHD: 'Monitorización del conflicto emocional, regulación afectiva y Teoría de la Mente (ToM) afectiva', tract1: 'Fascículo Cingulado', tract2: 'Cuerpo Calloso', ccSegment: 'I', test: 'Sin tarea DES aguda estándar validada', des: 'Sin correlato agudo consistente objetivable con DES breve' },
+            { id: 'dACC', lobe: 'cing', name: 'dACC', fullName: 'Cíngulo medio anterior / aMCC (Vogt: Región 2 — Midcingulate)', fxHI: 'Control cognitivo, monitorización de errores/conflicto y componente afectivo-motivacional del dolor', fxHD: 'Control cognitivo ejecutivo y detección de saliencia (nodo de la Red de Saliencia)', tract1: 'Fascículo Cingulado', tract2: 'Radiación Talámica', ccSegment: 'II', test: 'Tarea de conteo con monitoreo de iniciación motora', des: 'Bloqueo motor volitivo leve / acinesia transitoria' },
+            { id: 'MCC', lobe: 'cing', name: 'MCC', fullName: 'Cíngulo medio posterior / pMCC (Vogt: Región 2 — Midcingulate)', fxHI: 'Interfaz límbico-motora: selección de la acción orientada a motivación/amenaza y esfuerzo motor sostenido', fxHD: 'Interfaz límbico-motora y selección de acciones orientadas a recompensa/amenaza', tract1: 'Fascículo Cingulado', tract2: 'Fibras en U', ccSegment: 'III', test: 'Movimiento voluntario simple a la orden', des: 'Acinesia o abulia motora transitoria' },
+            { id: 'PCC', lobe: 'cing', name: 'PCC', fullName: 'Cíngulo posterior dorsal/ventral (Vogt: Región 3 — Posterior)', fxHI: 'Porción dorsal: vigilancia/arousal atencional dentro de la DMN. Porción ventral: autorreferencia y recuperación de memoria autobiográfica', fxHD: 'Empatía cognitiva, ToM, introspección y self-awareness (hub de la DMN)', tract1: 'Fascículo Cingulado', tract2: 'Cuerpo Calloso', ccSegment: 'V', test: 'Sin tarea DES aguda estándar validada', des: 'Alteración transitoria de la atención/estado de conciencia (hallazgo infrecuente)' },
+            { id: 'RSC', lobe: 'cing', name: 'RSC', fullName: 'Córtex retrosplenial (Vogt: Región 4 — Retrosplenial)', fxHI: 'Interfaz cíngulo-hipocampal: orientación topográfica, memoria episódico-espacial y consolidación de memoria semántica', fxHD: 'Orientación topográfica, navegación espacial y anclaje contextual de la memoria autobiográfica', tract1: 'Fascículo Cingulado', tract2: 'Cuerpo Calloso', ccSegment: 'V', test: 'Sin tarea DES aguda estándar validada', des: 'Sin correlato agudo objetivable con DES breve' }
+        ];
+
+        const nodes = [];
+        const uniqueTractsList = new Set();
+
+        function computeNodesForHemisphere(prefix, angleStart, angleEnd) {
+            const count = baseParcels.length;
+            const step = (angleEnd - angleStart) / (count - 1);
+            
+            baseParcels.forEach((parcel, idx) => {
+                const angleDeg = angleStart + (idx * step);
+                const alpha = (angleDeg * Math.PI) / 180;
+                
+                const tracts = [parcel.tract1, parcel.tract2, parcel.tract3].filter(Boolean);
+
+                nodes.push({
+                    id: `${parcel.id}_${prefix}`,
+                    name: `${parcel.name}`,
+                    abbreviation: parcel.name,
+                    fullName: parcel.fullName,
+                    parcelId: parcel.id,
+                    hemisphere: prefix,
+                    lobe: parcel.lobe,
+                    lobeLongName: lobeNames[parcel.lobe],
+                    ccSegment: parcel.ccSegment || null,
+                    ccSegmentName: parcel.ccSegment ? ccSegmentNames[parcel.ccSegment] : null,
+                    x: centerX + radius * Math.sin(alpha),
+                    y: centerY - radius * Math.cos(alpha),
+                    symbolSize: 13,
+                    itemStyle: { color: colors[parcel.lobe], borderColor: '#5f6368', borderWidth: 1.2 },
+                    label: { show: false },
+                    fx: prefix === 'L' ? parcel.fxHI : parcel.fxHD,
+                    test: parcel.test,
+                    des: parcel.des || null,
+                    tract1: parcel.tract1,
+                    tract2: parcel.tract2,
+                    tract3: parcel.tract3 || null,
+                    tracts: tracts,
+                    connectedTracts: new Set(),
+                    connectedNodes: new Set(),
+                    connNodeIdsArr: []
+                });
+
+                tracts.forEach(t => {
+                    if (!t.includes("Calloso") && !t.includes("Interhemisférica")) uniqueTractsList.add(t);
+                });
+            });
+        }
+
+        computeNodesForHemisphere('L', 10, 170);
+        computeNodesForHemisphere('R', 350, 190);
+
+        const links = [];
+        const tractsSet = new Set();
+
+        const seenPairs = new Set();
+
+        function addLink(sourceId, targetId, tractName, isCross, isFunc = false, extra = {}) {
+            const sNode = nodes.find(n => n.id === sourceId);
+            const tNode = nodes.find(n => n.id === targetId);
+            if (!sNode || !tNode) return;
+
+            const pairKey = [sNode.id, tNode.id].sort().join('|') + '::' + tractName;
+            if (seenPairs.has(pairKey)) return;
+            seenPairs.add(pairKey);
+
+            sNode.connectedTracts.add(tractName); tNode.connectedTracts.add(tractName);
+            sNode.connectedNodes.add(`${tNode.abbreviation} (${tNode.hemisphere})`);
+            tNode.connectedNodes.add(`${sNode.abbreviation} (${sNode.hemisphere})`);
+            sNode.connNodeIdsArr.push(tNode.id);
+            tNode.connNodeIdsArr.push(sNode.id);
+            tractsSet.add(tractName);
+
+            let finalCurve = 0;
+            if (isCross) {
+                const normalizedY = (sNode.y - centerY) / radius;
+                finalCurve = 0.45 * normalizedY;
+                links.push({ source: sNode.id, target: tNode.id, tract: tractName, isFunctional: false, isComisural: true, ccSegment: extra.ccSegment || null, ccSegmentName: extra.ccSegmentName || null, ccClinical: extra.ccClinical || null, lineStyle: { color: '#a0aec0', width: 1.2, curveness: finalCurve, type: 'dashed', opacity: 0.8 } });
+            } else {
+                const midX = (sNode.x + tNode.x) / 2; const midY = (sNode.y + tNode.y) / 2;
+                const dx = tNode.x - sNode.x; const dy = tNode.y - sNode.y;
+                const toCenterX = centerX - midX; const toCenterY = centerY - midY;
+                const dot = dy * toCenterX - dx * toCenterY;
+                const angleS = Math.atan2(sNode.y - centerY, sNode.x - centerX);
+                const angleT = Math.atan2(tNode.y - centerY, tNode.x - centerX);
+                let angleDiff = Math.abs(angleS - angleT);
+                if (angleDiff > Math.PI) angleDiff = 2 * Math.PI - angleDiff;
+                const baseCurve = 0.15 + 0.25 * (1 - angleDiff / Math.PI);
+                finalCurve = dot > 0 ? baseCurve : -baseCurve;
+                
+                links.push({ source: sNode.id, target: tNode.id, tract: tractName, isFunctional: isFunc, isComisural: false, lineStyle: { color: isFunc ? '#9aa0a6' : '#cbd5e0', width: isFunc ? 1 : 1.5, curveness: finalCurve, type: isFunc ? 'dashed' : 'solid', opacity: isFunc ? 0.15 : 0.6 } });
+            }
+        }
+
+        ['L', 'R'].forEach(h => {
+            const hemNodes = nodes.filter(n => n.hemisphere === h);
+            hemNodes.forEach(nodeA => {
+                hemNodes.forEach(nodeB => {
+                    if (nodeA.id !== nodeB.id) {
+                        nodeA.tracts.forEach(t => {
+                            if (t.includes("Calloso") || t.includes("Interhemisférica")) return;
+                            if (nodeB.tracts.includes(t)) addLink(nodeA.id, nodeB.id, t, false);
+                        });
+                    }
+                });
+            });
+        });
+
+        // Sistema comisural: Cuerpo Calloso clasificado por los 5 segmentos de
+        // Hofer & Frahm (2006), con correlato clínico de síndrome de desconexión.
+        baseParcels.forEach(p => {
+            const seg = p.ccSegment || null;
+            addLink(`${p.id}_R`, `${p.id}_L`, 'Cuerpo Calloso', true, false, {
+                ccSegment: seg,
+                ccSegmentName: seg ? ccSegmentNames[seg] : null,
+                ccClinical: seg ? ccSegmentClinical[seg] : null
+            });
+        });
+
+        const networks = {
+            dmn: ['PCC', 'RSC', 'PCUN', 'IPL_Post', 'GTM', 'PHG', 'EC', 'CPFm', 'CPFVM'],
+            ecn: ['CPFDL', 'COF', 'dACC', 'SPL_Post', 'IPL_Post', 'CPFR'],
+            salience: ['Ida', 'Iva', 'dACC', 'GIC'],
+            attention: ['PMd', 'COF', 'SPL_Ant', 'IPL_Ant', 'GTS'],
+            sensorimotor: ['M1_Rostro', 'M1_Mano', 'M1_Tronco', 'M1_Pierna', 'PMd', 'PMv', 'AMS', 'pre_AMS', 'S1_Rostro', 'S1_Mano', 'S1_Tronco', 'S1_Pierna', 'OP', 'GIL'],
+            mentalizing: ['pre_AMS', 'PCC', 'PCUN', 'BA45', 'BA47', 'PolT', 'GTS', 'Ida', 'CPFm', 'rACC']
+        };
+
+        const networkNames = { dmn: 'Red por Defecto (DMN)', ecn: 'Control Ejecutivo (ECN)', salience: 'Red de Saliencia', attention: 'Atencional Externa (DAN/VAN)', sensorimotor: 'Red Sensorio-Motora', mentalizing: 'Metanetworking Mentalizing' };
+
+        Object.keys(networks).forEach(netKey => {
+            const activeParcels = networks[netKey]; const netName = 'Conexión Funcional: ' + networkNames[netKey];
+            ['L', 'R'].forEach(h => {
+                for (let i = 0; i < activeParcels.length; i++) {
+                    for (let j = i + 1; j < activeParcels.length; j++) {
+                        const sId = `${activeParcels[i]}_${h}`; const tId = `${activeParcels[j]}_${h}`;
+                        const exists = links.some(l => (l.source === sId && l.target === tId) || (l.source === tId && l.target === sId));
+                        if (!exists) addLink(sId, tId, netName, false, true);
+                    }
+                }
+            });
+        });
+
+        nodes.forEach(n => { n.connNodesArr = Array.from(n.connectedNodes).sort(); n.connNodeIdsArr = Array.from(new Set(n.connNodeIdsArr)); });
+
+        const tractSelect = document.getElementById('tract-select');
+        tractSelect.innerHTML = `<option value="all" data-i18n-opt="tract_all">Ver todos los tractos</option><option value="Cuerpo Calloso">Cuerpo Calloso (Comisural)</option>`;
+        Array.from(uniqueTractsList).sort().forEach(t => { if (!t.includes("Calloso") && t !== "") tractSelect.insertAdjacentHTML('beforeend', `<option value="${t}">${t}</option>`); });
+
+        const nodeSelect = document.getElementById('node-select');
+        nodeSelect.innerHTML = `<option value="all" data-i18n-opt="node_all">Visualizar Nodos Conectados (Seleccionar)</option>`;
+        const sortedNodes = [...nodes].sort((a, b) => a.abbreviation.localeCompare(b.abbreviation));
+        sortedNodes.forEach(n => { nodeSelect.insertAdjacentHTML('beforeend', `<option value="${n.id}">${n.abbreviation} (${n.hemisphere})</option>`); });
+        
+        const fxSelect = document.getElementById('fx-select');
+        fxSelect.innerHTML = `<option value="all" data-i18n-opt="fx_all">Ver Todas las Funciones</option>`;
+        const uniqueFxList = Array.from(new Set(nodes.map(n => n.fx))).sort();
+        uniqueFxList.forEach(fx => { fxSelect.insertAdjacentHTML('beforeend', `<option value="${fx}">${fx}</option>`); });
+
+        const option = {
+            graphic: [
+                { type: 'text', left: '8%', top: '50%', style: { text: 'R', font: 'bold 24px "Google Sans", sans-serif', fill: '#bdc1c6', textAlign: 'center' } },
+                { type: 'text', right: '8%', top: '50%', style: { text: 'L', font: 'bold 24px "Google Sans", sans-serif', fill: '#bdc1c6', textAlign: 'center' } }
+            ],
+            tooltip: {
+                trigger: 'item', backgroundColor: 'var(--panel-bg)', borderColor: 'var(--border-color)', textStyle: { fontFamily: 'Google Sans, sans-serif', fontSize: 13, color: 'var(--text-main)' },
+                formatter: function (params) {
+                    if (params.dataType === 'node') { return `<b style="font-size:14px; color:var(--text-main);">${params.data.abbreviation} (${params.data.hemisphere})</b><br/><span style="color:var(--text-secondary);">${params.data.fullName}</span>`; } 
+                    else if (params.dataType === 'edge') {
+                        let tooltipContent = `<span class="field-title" style="font-size:15px; color:#1a73e8;">Fascículo / Conexión: ${params.data.tract}</span><p><span class="field-title">Anatomía:</span> ${params.name}</p><p><span class="field-title">Tipología:</span> ${params.data.isComisural ? 'Sistema Comisural Interhemisférico' : (params.data.isFunctional ? 'Conexión Funcional Asociativa' : 'Sistema de Asociación Intrahemisférico')}</p>`;
+                        if (params.data.isComisural && params.data.ccSegmentName) {
+                            tooltipContent += `<p><span class="field-title">Segmento del CC:</span> ${params.data.ccSegmentName}</p>`;
+                        }
+                        if (!params.data.isFunctional && !params.data.isComisural) { tooltipContent += `<div style="margin-top:10px; padding:8px; background-color:var(--danger-bg); border-radius:6px; border:1px solid var(--border-color);"><span class="field-title" style="color:var(--danger-text); font-size:12px;">Riesgo Quirúrgico: Síndrome de desconexión.</span></div>`; }
+                        return tooltipContent;
+                    }
+                }
+            },
+            series: [{
+                type: 'graph', layout: 'none', data: nodes, links: links, roam: true, center: [centerX, centerY], zoom: 0.9,
+                label: { show: false },
+                blur: { itemStyle: { opacity: 0.1 }, lineStyle: { opacity: 0.02 } }
+            }]
+        };
+
+        myChart.setOption(option);
+
+        // --- Estado de "fijado" (pin): al hacer click sobre un nodo o tracto,
+        // el resaltado y el panel flotante permanecen aunque el mouse salga del
+        // elemento. Solo se restablece al hacer click dentro del lienzo pero
+        // fuera de cualquier nodo/arista (ver myChart.getZr().on('click', ...)).
+        let pinned = null; // { type: 'node'|'edge', data, name }
+
+        function defaultCardHtml() {
+            return `<p><i>${I18N[currentLang].analysis_placeholder}</i></p>`;
+        }
+
+        function highlightNodeState(data) {
+            const card = document.getElementById('info-card');
+            const hoveredId = data.id;
+            const connectedIds = data.connNodeIdsArr || [];
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+            const newData = nodes.map(n => {
+                const isConnected = connectedIds.includes(n.id) || n.id === hoveredId;
+                return {
+                    ...n,
+                    itemStyle: { ...n.itemStyle, opacity: isConnected ? 1 : 0.05 },
+                    symbolSize: isConnected ? 15 : 13,
+                    label: {
+                        show: isConnected,
+                        formatter: (labelMode === 'sigla' ? n.abbreviation : n.fullName) + ' (' + n.hemisphere + ')',
+                        position: n.hemisphere === 'L' ? 'right' : 'left',
+                        backgroundColor: isDark ? 'rgba(41,42,45,0.95)' : 'rgba(255,255,255,0.95)',
+                        color: isDark ? '#e8eaed' : '#202124',
+                        padding: [4, 6], borderRadius: 4, borderWidth: 1, borderColor: isDark ? '#5f6368' : '#e0e0e0', fontSize: 12, fontWeight: 'bold'
+                    }
+                };
+            });
+
+            const newLinks = links.map(l => {
+                const isConnected = l.source === hoveredId || l.target === hoveredId;
+                return { ...l, lineStyle: { ...l.lineStyle, opacity: isConnected ? (l.isFunctional ? 0.6 : 1) : 0.01, width: isConnected ? 2.5 : 1 } };
+            });
+
+            myChart.setOption({ series: [{ data: newData, links: newLinks }] });
+
+            let connectedStr = data.connNodesArr && data.connNodesArr.length > 0 ? data.connNodesArr.join(', ') : 'Ninguno';
+            const pinBadge = pinned && pinned.type === 'node' && pinned.data.id === hoveredId ? '<span class="badge" style="background:#fce8e6; color:#c5221f; border-color:#fad2cf; float:right;">📌 Fijado</span>' : '';
+            card.innerHTML = `${pinBadge}<span class="field-title" style="font-size:15px; color:#1a73e8;">${data.abbreviation} - ${data.fullName}</span><p><span class="field-title">Lóbulo:</span> <span style="display:inline-block; width:10px; height:10px; background-color:${colors[data.lobe]}; border:1px solid #555; border-radius:50%; margin-right:5px;"></span>${data.lobeLongName}</p><p><span class="field-title">Hemisferio:</span> ${data.hemisphere}</p><p><span class="field-title">Tractos Primarios:</span> ${[data.tract1, data.tract2, data.tract3].filter(Boolean).join(' / ')}</p>${data.ccSegmentName ? `<p><span class="field-title">Segmento Comisural (CC):</span> ${data.ccSegmentName}</p>` : ''}<p><span class="field-title">Conexiones Remotas:</span> <span style="font-size:12px;">${connectedStr}</span></p><div style="margin-top:15px; padding:10px; background-color:var(--panel-bg); border:1px solid var(--border-color); border-radius:6px;"><span class="field-title" style="color:#1a73e8;">Dominio Funcional (${data.hemisphere}):</span><p style="margin-top:4px;">${data.fx}</p></div><div style="margin-top:15px;"><span class="field-title">Batería Intraoperatoria Sugerida:</span><span class="badge">${data.test.split(' / ')[0]}</span>${data.test.split(' / ')[1] ? `<span class="badge" style="background:#e6f4ea; color:#137333; border-color:#ceead6;">${data.test.split(' / ')[1]}</span>` : ''}</div>${data.des ? `<div style="margin-top:12px; padding:10px; background-color:var(--danger-bg); border:1px solid var(--border-color); border-radius:6px;"><span class="field-title" style="color:var(--danger-text);">Fallo Esperado ante DES:</span><p style="margin-top:4px; margin-bottom:0;">${data.des}</p></div>` : ''}`;
+        }
+
+        function highlightEdgeState(edge, edgeName) {
+            const card = document.getElementById('info-card');
+            const sourceId = edge.source;
+            const targetId = edge.target;
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+            const newData = nodes.map(n => {
+                const isConnected = n.id === sourceId || n.id === targetId;
+                return {
+                    ...n,
+                    itemStyle: { ...n.itemStyle, opacity: isConnected ? 1 : 0.05 },
+                    symbolSize: isConnected ? 15 : 13,
+                    label: {
+                        show: isConnected,
+                        formatter: (labelMode === 'sigla' ? n.abbreviation : n.fullName) + ' (' + n.hemisphere + ')',
+                        position: n.hemisphere === 'L' ? 'right' : 'left',
+                        backgroundColor: isDark ? 'rgba(41,42,45,0.95)' : 'rgba(255,255,255,0.95)',
+                        color: isDark ? '#e8eaed' : '#202124',
+                        padding: [4, 6], borderRadius: 4, borderWidth: 1, borderColor: isDark ? '#5f6368' : '#e0e0e0', fontSize: 12, fontWeight: 'bold'
+                    }
+                };
+            });
+
+            const newLinks = links.map(l => {
+                const isConnected = (l.source === sourceId && l.target === targetId) || (l.source === targetId && l.target === sourceId);
+                return { ...l, lineStyle: { ...l.lineStyle, opacity: isConnected ? 1 : 0.01, width: isConnected ? 3.5 : 1, color: isConnected ? '#1a73e8' : l.lineStyle.color } };
+            });
+
+            myChart.setOption({ series: [{ data: newData, links: newLinks }] });
+
+            const pinBadge = pinned && pinned.type === 'edge' && pinned.data.source === edge.source && pinned.data.target === edge.target && pinned.data.tract === edge.tract ? '<span class="badge" style="background:#fce8e6; color:#c5221f; border-color:#fad2cf; float:right;">📌 Fijado</span>' : '';
+            let cardHtml = `${pinBadge}<span class="field-title" style="font-size:15px; color:#1a73e8;">Tracto: ${edge.tract}</span><p><span class="field-title">Topología:</span> ${edgeName}</p>`;
+            if (edge.isComisural && edge.ccSegmentName) {
+                cardHtml += `<p><span class="field-title">Segmento del Cuerpo Calloso:</span> ${edge.ccSegmentName}</p>`;
+                if (edge.ccClinical) {
+                    cardHtml += `<div style="margin-top:15px; padding:10px; background-color:var(--danger-bg); border-radius:6px; border:1px solid var(--border-color);"><span class="field-title" style="color:var(--danger-text); font-size:12px;">Correlato de Desconexión Callosa:</span><span style="font-size:12px; color:var(--text-main); display:block; margin-top:4px;">${edge.ccClinical}</span></div>`;
+                }
+            } else if (!edge.isFunctional) {
+                cardHtml += `<div style="margin-top:15px; padding:10px; background-color:var(--danger-bg); border-radius:6px; border:1px solid var(--border-color);"><span class="field-title" style="color:var(--danger-text); font-size:12px;">Alerta de Desconexión Subcortical:</span><span style="font-size:12px; color:var(--text-main);">Disrupción anatómica estructural permanente.</span></div>`;
+            }
+            card.innerHTML = cardHtml;
+        }
+
+        function clearHighlight() {
+            pinned = null;
+            document.getElementById('info-card').innerHTML = defaultCardHtml();
+            renderFilterState();
+        }
+
+        function refreshView() {
+            if (pinned) {
+                if (pinned.type === 'node') highlightNodeState(pinned.data);
+                else highlightEdgeState(pinned.data, pinned.name);
+            } else {
+                renderFilterState();
+            }
+        }
+
+        myChart.on('mouseover', function (params) {
+            if (params.dataType === 'node') highlightNodeState(params.data);
+            else if (params.dataType === 'edge') highlightEdgeState(params.data, params.name);
+        });
+
+        myChart.on('mouseout', function () { refreshView(); });
+
+        myChart.on('click', function (params) {
+            if (params.dataType === 'node') {
+                pinned = { type: 'node', data: params.data, name: params.name };
+                highlightNodeState(params.data);
+            } else if (params.dataType === 'edge') {
+                pinned = { type: 'edge', data: params.data, name: params.name };
+                highlightEdgeState(params.data, params.name);
+            }
+        });
+
+        // Click dentro del lienzo (graph-wrapper) pero fuera de cualquier nodo o
+        // arista → restablece al estado inicial. ECharts expone esto detectando
+        // que el evento de zRender no impactó ningún elemento gráfico (target vacío).
+        myChart.getZr().on('click', function (event) {
+            if (!event.target) { clearHighlight(); }
+        });
+
+        function renderFilterState() {
+            let nextNodes = nodes;
+            let nextLinks = links;
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+            if (activeFilterType === 'network' && activeFilterValue !== 'all') {
+                const activeParcels = networks[activeFilterValue];
+                nextNodes = nodes.map(n => ({ ...n, itemStyle: { ...n.itemStyle, opacity: activeParcels.includes(n.parcelId) ? 1 : 0.05 }, label: { show: false } }));
+                nextLinks = links.map(l => { const isTarget = activeParcels.includes(nodes.find(n => n.id === l.source).parcelId) && activeParcels.includes(nodes.find(n => n.id === l.target).parcelId); return { ...l, lineStyle: { ...l.lineStyle, opacity: isTarget ? (l.isFunctional ? 0.4 : 1) : 0.01, color: isTarget ? '#ea4335' : (l.lineStyle.color || '#cbd5e0'), width: isTarget ? (l.isFunctional ? 2 : 3) : 1 } }; });
+            } else if (activeFilterType === 'tract' && activeFilterValue !== 'all') {
+                nextNodes = nodes.map(n => ({ ...n, itemStyle: { ...n.itemStyle, opacity: Array.from(n.connectedTracts).includes(activeFilterValue) ? 1 : 0.05 }, label: { show: false } }));
+                nextLinks = links.map(l => { const match = l.tract === activeFilterValue; return { ...l, lineStyle: { ...l.lineStyle, opacity: match ? 1 : 0.01, color: match ? '#1a73e8' : (l.lineStyle.color || '#cbd5e0'), width: match ? 3 : 1 } }; });
+            } else if (activeFilterType === 'node' && activeFilterValue !== 'all') {
+                const targetNode = nodes.find(n => n.id === activeFilterValue);
+                const connectedIds = targetNode.connNodeIdsArr || [];
+                nextNodes = nodes.map(n => {
+                    const isConnected = connectedIds.includes(n.id) || n.id === activeFilterValue;
+                    return { ...n, itemStyle: { ...n.itemStyle, opacity: isConnected ? 1 : 0.05 }, label: { show: isConnected, formatter: (labelMode === 'sigla' ? n.abbreviation : n.fullName) + ' (' + n.hemisphere + ')', position: n.hemisphere === 'L' ? 'right' : 'left', backgroundColor: isDark ? 'rgba(41,42,45,0.95)' : 'rgba(255,255,255,0.95)', color: isDark ? '#e8eaed' : '#202124', padding: [4, 6], borderRadius: 4, borderWidth: 1, borderColor: isDark ? '#5f6368' : '#e0e0e0', fontSize: 12, fontWeight: 'bold' } };
+                });
+                nextLinks = links.map(l => { const match = l.source === activeFilterValue || l.target === activeFilterValue; return { ...l, lineStyle: { ...l.lineStyle, opacity: match ? 1 : 0.01, color: match ? '#ea4335' : (l.lineStyle.color || '#cbd5e0'), width: match ? 3 : 1 } }; });
+            } else if (activeFilterType === 'fx' && activeFilterValue !== 'all') {
+                const primaryNodes = nodes.filter(n => n.fx === activeFilterValue);
+                const primaryIds = primaryNodes.map(n => n.id);
+                let validNodeIds = new Set(primaryIds);
+                primaryNodes.forEach(pn => { if (pn.connNodeIdsArr) pn.connNodeIdsArr.forEach(id => validNodeIds.add(id)); });
+
+                nextNodes = nodes.map(n => {
+                    const isConnected = validNodeIds.has(n.id);
+                    return { ...n, itemStyle: { ...n.itemStyle, opacity: isConnected ? 1 : 0.05 }, label: { show: isConnected, formatter: (labelMode === 'sigla' ? n.abbreviation : n.fullName) + ' (' + n.hemisphere + ')', position: n.hemisphere === 'L' ? 'right' : 'left', backgroundColor: isDark ? 'rgba(41,42,45,0.95)' : 'rgba(255,255,255,0.95)', color: isDark ? '#e8eaed' : '#202124', padding: [4, 6], borderRadius: 4, borderWidth: 1, borderColor: isDark ? '#5f6368' : '#e0e0e0', fontSize: 12, fontWeight: 'bold' } };
+                });
+                nextLinks = links.map(l => {
+                    const match = primaryIds.includes(l.source) || primaryIds.includes(l.target);
+                    return { ...l, lineStyle: { ...l.lineStyle, opacity: match ? 1 : 0.01, color: match ? '#ea4335' : (l.lineStyle.color || '#cbd5e0'), width: match ? 3 : 1 } };
+                });
+            } else {
+                nextNodes = nodes.map(n => ({ ...n, itemStyle: { ...n.itemStyle, opacity: 1 }, label: { show: false } }));
+                nextLinks = links.map(l => ({ ...l, lineStyle: { ...l.lineStyle, opacity: l.isFunctional ? 0.15 : 0.6, color: l.tract === 'Cuerpo Calloso' ? '#a0aec0' : (l.isFunctional ? '#9aa0a6' : '#cbd5e0'), width: l.isFunctional ? 1 : 1.5 } }));
+            }
+            myChart.setOption({ series: [{ data: nextNodes, links: nextLinks }] });
+        }
+
+        function filterNetwork(netKey) { pinned = null; document.getElementById('info-card').innerHTML = defaultCardHtml(); document.getElementById('tract-select').value = 'all'; document.getElementById('node-select').value = 'all'; document.getElementById('fx-select').value = 'all'; activeFilterType = 'network'; activeFilterValue = netKey; renderFilterState(); }
+        function filterTract(tractName) { pinned = null; document.getElementById('info-card').innerHTML = defaultCardHtml(); document.getElementById('network-select').value = 'all'; document.getElementById('node-select').value = 'all'; document.getElementById('fx-select').value = 'all'; activeFilterType = 'tract'; activeFilterValue = tractName; renderFilterState(); }
+        function filterNode(nodeId) { pinned = null; document.getElementById('info-card').innerHTML = defaultCardHtml(); document.getElementById('network-select').value = 'all'; document.getElementById('tract-select').value = 'all'; document.getElementById('fx-select').value = 'all'; activeFilterType = 'node'; activeFilterValue = nodeId; renderFilterState(); }
+        function filterFx(fxName) { pinned = null; document.getElementById('info-card').innerHTML = defaultCardHtml(); document.getElementById('network-select').value = 'all'; document.getElementById('tract-select').value = 'all'; document.getElementById('node-select').value = 'all'; activeFilterType = 'fx'; activeFilterValue = fxName; renderFilterState(); }
+
+        window.addEventListener('resize', () => myChart.resize());
+
+        // --- Bibliografía (modal "Fuentes") ---
+        const BIBLIOGRAPHY = [
+            "Catani, M., & Thiebaut de Schotten, M. (2012). Atlas of Human Brain Connections. Oxford University Press.",
+            "Martino, J., Brogna, C., Robles, S. G., Vergani, F., & Duffau, H. (2010). Anatomic dissection of the inferior fronto-occipital fasciculus revisited in the lights of brain stimulation data. Cortex, 46(5), 691-699.",
+            "Dick, A. S., Bernal, B., & Tremblay, P. (2014). The language connectome: new pathways, new concepts. The Neuroscientist, 19(5), 453-467.",
+            "Kinoshita, M., et al. (2015). The frontal aslant tract and supplementary motor area syndrome. Journal of Neurosurgery, 122(4), 718-724.",
+            "Duffau, H. (2015). Stimulation mapping of white matter tracts to study brain functional connectivity. Nature Reviews Neurology, 11(5), 255-265.",
+            "Duffau, H. (2014). The hodotopical account of the white matter functional connectivity of the language network in humans. Physiology of Behavior.",
+            "Herbet, G., & Duffau, H. (2020). Revisiting the functional anatomy of the human brain: toward a meta-networking theory of cerebral functions. Physiological Reviews, 100(3), 1181-1228.",
+            "Berger, M. S., & Ojemann, S. G. (1992). Intraoperative brain mapping techniques in neuro-oncology. Stereotactic and Functional Neurosurgery, 58(1-4), 153-161.",
+            "Glasser, M. F., et al. (2016). A multi-modal parcellation of human cerebral cortex. Nature, 536(7615), 171-178.",
+            "Mesulam, M. M. (1998). From sensation to cognition. Brain, 121(6), 1013-1052.",
+            "Brodmann, K. (1909). Vergleichende Lokalisationslehre der Grosshirnrinde in ihren Prinzipien dargestellt auf Grund des Zellenbaues. Barth.",
+            "Menon, V. (2011). Large-scale brain networks and psychopathology: a unifying triple network model. Trends in Cognitive Sciences, 15(10), 483-506.",
+            "Bressler, S. L., & Menon, V. (2010). Large-scale brain networks in cognition: emerging methods and principles. Trends in Cognitive Sciences, 14(6), 277-290.",
+            "Raichle, M. E. (2015). The brain's default mode network. Annual Review of Neuroscience, 38, 433-447.",
+            "Corbetta, M., & Shulman, G. L. (2002). Control of goal-directed and stimulus-driven attention in the brain. Nature Reviews Neuroscience, 3(3), 201-215.",
+            "De Witt Hamer, P. C., et al. (2012). Impact of intraoperative stimulation brain mapping on glioma surgery outcome: a meta-analysis. Journal of Clinical Oncology, 30(20), 2559-2565.",
+            "Herbet, G., Lafargue, G., & Duffau, H. (2015). Rethinking aphasia and the anatomy of language processing. Brain, 138(11), e392.",
+            "Baron-Cohen, S., et al. (2001). The \"Reading the Mind in the Eyes\" Test revised version: a study with normal adults, and adults with Asperger syndrome or high-functioning autism. Journal of Child Psychology and Psychiatry, 42(2), 241-251.",
+            "Von Der Heide, R. J., Skipper, L. M., Klobusicky, E., & Olson, I. R. (2013). Dissecting the uncinate fasciculus: disorders, controversies and a hypothesis. Brain, 136(6), 1692-1707.",
+            "Hau, J., Sarubbo, S., Perchey, G., Crivello, F., Zago, L., Mellet, E., ... & Petit, L. (2016). Cortical terminations of the inferior fronto-occipital and uncinate fasciculi: anatomical stem-based virtual dissection. Frontiers in Neuroanatomy, 10, 58.",
+            "Papagno, C., et al. (2011). What is the role of the uncinate fasciculus? Surgical removal and proper name retrieval. Brain, 134(2), 405-414.",
+            "Sarubbo, S., De Benedictis, A., Maldonado, I. L., Basso, G., & Duffau, H. (2013). Frontal terminations for the inferior fronto-occipital fascicle: anatomical dissection, DTI study and functional considerations on a multi-component bundle. Brain Structure and Function, 218, 21-37.",
+            "Sierpowska, J., et al. (2023). Ventral and dorsal aspects of the inferior frontal-occipital fasciculus support verbal semantic access and visually-guided behavioural control. Brain Structure and Function.",
+            "Makris, N., Kennedy, D. N., McInerney, S., Sorensen, A. G., Wang, R., Caviness, V. S., & Pandya, D. N. (2005). Segmentation of subcomponents within the superior longitudinal fascicle in humans: a quantitative, in vivo, DT-MRI study. Cerebral Cortex, 15(6), 854-869.",
+            "Janelle, F., et al. (2022). Superior longitudinal fasciculus: a review of the anatomical descriptions with functional correlates. Frontiers in Neurology, 13, 794618.",
+            "Hofer, S., & Frahm, J. (2006). Topography of the human corpus callosum revisited — comprehensive fiber tractography using diffusion tensor magnetic resonance imaging. NeuroImage, 32(3), 989-994.",
+            "Gazzaniga, M. S. (2000). Cerebral specialization and interhemispheric communication: does the corpus callosum enable the human condition? Brain, 123(7), 1293-1326.",
+            "Bogen, J. E. (1993). The callosal syndromes. In K. M. Heilman & E. Valenstein (Eds.), Clinical Neuropsychology (3rd ed.). Oxford University Press.",
+            "Park, Y. H., et al. (2012). Callosal disconnection syndrome after corpus callosum infarct: a diffusion tensor tractography study. Journal of Clinical Neurology.",
+            "Zainudin, M. F., et al. (2024). Case report: callosal disconnection syndrome manifesting as mixed frontal-callosal-posterior alien hand syndrome following extensive corpus callosum infarct. F1000Research.",
+            "Vogt, B. A. (2005). Pain and emotion interactions in subregions of the cingulate gyrus. Nature Reviews Neuroscience, 6(7), 533-544.",
+            "Shackman, A. J., Salomons, T. V., Slagter, H. A., Fox, A. S., Winter, J. J., & Davidson, R. J. (2011). The integration of negative affect, pain and cognitive control in the cingulate cortex. Nature Reviews Neuroscience, 12(3), 154-167."
+        ];
+        (function renderBibliography() {
+            const container = document.getElementById('biblioListContainer');
+            container.innerHTML = BIBLIOGRAPHY.map((ref, i) => `<p><strong>${i + 1}.</strong> ${ref}</p>`).join('');
+        })();
+
+        // --- Inicialización de idioma por defecto (español) ---
+        applyLanguage('es');
+    </script>
+</body>
+</html>
