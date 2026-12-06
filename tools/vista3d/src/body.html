@@ -3,7 +3,6 @@
   <div id="header">
     <div>
       <h1 data-u="title">Atlas Conectómico de la Cognición Humana</h1>
-      <p class="subtitle" data-u="subtitle">Vista 3D: superficie cortical, cortes y tractos</p>
     </div>
     <div class="tabs">
       <a class="tab" id="tabChord" href="index.html" data-u="tab_chord">Diagrama de cuerdas</a>
@@ -41,18 +40,14 @@
             <div class="viewgrid" id="lsAxBtns"><button data-ax="normal" data-u="ax_radial">Radial</button><button data-ax="ap" data-u="ax_ap2">A-P</button><button data-ax="cc" data-u="ax_cc2">Cr-Cd</button><button data-ax="lr" data-u="ax_lr2">I-D</button></div>
           </div>
           <div class="row" style="margin-top:8px"><label><input type="checkbox" id="lsVent" checked><span data-u="ls_vent">Ventrículos</span></label><label><input type="checkbox" id="lsGhost"><span data-u="ls_ghost2">Tractos originales</span></label></div>
-          <div class="row"><label><input type="checkbox" id="lsHeat"><span data-u="ls_heat">Mapa de desplazamiento en la corteza</span></label></div>
-          <p class="small" data-u="ls_keys">Mové la lesión arrastrándola con el mouse o con las flechas (1 mm; Shift = 5 mm): ↑ anterior · ↓ posterior · ← izquierda · → derecha · RePág/AvPág superior/inferior.</p>
         </div>
       </div>
       <div class="sec" id="secCut">
-        <h3 data-u="sec_cuts">Cortes</h3>
+        <h3 data-u="sec_atlas">Atlas</h3>
         <div class="body">
           <div class="row"><div class="seg" id="cutSeg"><button data-v="" class="on" data-u="cut_none">Sin corte</button><button data-v="x" data-u="cut_sag">Sagital</button><button data-v="y" data-u="cut_cor">Coronal</button><button data-v="z" data-u="cut_axi">Axial</button></div></div>
           <div class="row" id="cutPosRow"><span data-u="cut_pos" style="min-width:92px">Posición</span><input type="range" id="cutPos" min="-75" max="75" value="0"><span class="val" id="cutPosV"></span></div>
           <div class="row"><button class="btn2" id="cutCenter" data-u="cut_center">Centrar en la lesión o nodo</button></div>
-          <div class="row"><label><input type="checkbox" id="mriOn" checked><span data-u="show_mri">RM (MNI152) en el plano de corte</span></label></div>
-          <p class="small" data-u="cut_help2">Abre el cerebro en un plano para ver por dentro la RM, la lesión, los ventrículos y los tractos.</p>
         </div>
       </div>
       <div class="sec" id="secParc">
@@ -87,19 +82,8 @@
           <div class="row"><label><input type="checkbox" id="autoTr" checked><span data-u="tracts_auto">Mostrar los tractos del nodo seleccionado</span></label></div>
           <div class="row"><label><input type="checkbox" id="filtAll"><span data-u="filt_node">Solo fibras que terminan en el nodo seleccionado</span></label></div>
           <div class="row"><button class="btn2" id="trNone" data-u="tracts_none">Ocultar todos</button><button class="btn2" id="trAssoc" data-u="tracts_assoc">Asociación (ambos)</button></div>
+          <div class="row"><button class="btn2" id="trAllL" data-u="tracts_allL">Todos izquierdos</button><button class="btn2" id="trAllR" data-u="tracts_allR">Todos derechos</button></div>
           <details class="dd"><summary data-u="tracts_list">Lista de tractos</summary><div id="tractList"></div></details>
-        </div>
-      </div>
-      <div class="sec" id="secView">
-        <h3 data-u="sec_view">Vista</h3>
-        <div class="body">
-          <div class="viewgrid">
-            <button data-view="latL" data-u="v_latL">Lat. I</button><button data-view="latR" data-u="v_latR">Lat. D</button>
-            <button data-view="medL" data-u="v_medL">Med. I</button><button data-view="medR" data-u="v_medR">Med. D</button>
-            <button data-view="sup" data-u="v_sup">Sup.</button><button data-view="inf" data-u="v_inf">Inf.</button>
-            <button data-view="ant" data-u="v_ant">Ant.</button><button data-view="post" data-u="v_post">Post.</button>
-          </div>
-          <div class="row" style="margin-top:9px"><button class="btn2" id="resetBtn" data-u="reset">Restablecer todo</button><button class="btn2" id="pngBtn" data-u="png">Captura PNG</button></div>
         </div>
       </div>
     </div>
@@ -110,6 +94,11 @@
       <div id="hint" data-u="hint">Pasá el cursor sobre la corteza · clic para seleccionar un nodo · arrastrá para rotar</div>
       <div id="tip"></div>
       <div id="legend"></div>
+      <div id="stageBtns">
+        <button class="sbtn" id="pngBtn" data-ut="png" title="Captura PNG"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+        <button class="sbtn" id="resetBtn" data-ut="reset" title="Restablecer"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button>
+      </div>
+      <canvas id="gizmo" width="120" height="120" data-ut="gizmo_tip" title=""></canvas>
     </div>
 
     <div class="side" id="right">
@@ -132,6 +121,7 @@
   <div class="row"><label><input type="checkbox" id="lsMembr" checked><span data-u="ls_membr">Hoz del cerebro y tienda del cerebelo</span></label></div>
   <div class="row"><label><input type="checkbox" id="lsSwell" checked><span data-u="ls_swell">El edema suma volumen (10 %)</span></label></div>
   <div class="tgroup" data-u="adv_cuts">Cortes</div>
+  <div class="row"><label><input type="checkbox" id="mriOn" checked><span data-u="show_mri">RM (MNI152) en el plano de corte</span></label></div>
   <div class="row"><span data-u="mri_opacity" style="min-width:92px">Opacidad RM</span><input type="range" id="mriOp" min="0.1" max="1" step="0.05" value="0.92"><span class="val" id="mriOpV">92%</span></div>
   <div class="row"><label><input type="checkbox" id="clipTr"><span data-u="clip_tracts">Recortar también los tractos</span></label></div>
   <div class="row"><label><input type="checkbox" id="cutFlip"><span data-u="flip2">Invertir el lado que se abre</span></label></div>

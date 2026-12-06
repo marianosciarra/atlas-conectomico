@@ -88,6 +88,10 @@ details.dd[open]>summary::before{content:"▾ "}
 #legend{position:absolute;left:12px;bottom:12px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;max-width:360px}
 #legend .li{display:inline-flex;align-items:center;gap:5px;margin:2px 9px 2px 0}
 #legend .sw{width:10px;height:10px;border-radius:3px}
+#stageBtns{position:absolute;right:12px;top:12px;display:flex;gap:6px;z-index:6}
+.sbtn{width:34px;height:34px;border-radius:8px;border:1px solid var(--border);background:color-mix(in srgb,var(--panel) 90%,transparent);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.sbtn:hover{border-color:var(--accent);color:var(--accent)}
+#stage #gizmo{position:absolute;right:10px;bottom:10px;width:120px;height:120px;cursor:pointer;z-index:6}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--text2);font-size:13px;background:var(--canvas);z-index:10}
 .spin{width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
