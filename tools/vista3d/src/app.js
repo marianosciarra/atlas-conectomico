@@ -101,7 +101,7 @@ function buildBrain(buf){
     const back=new THREE.MeshBasicMaterial({color:0x3b3f46,side:THREE.BackSide,clippingPlanes:[],clipIntersection:false});
     const mesh=new THREE.Mesh(g,mat);mesh.userData.h=h;const bmesh=new THREE.Mesh(g,back);bmesh.renderOrder=-1;
     groups[h].add(bmesh);groups[h].add(mesh);
-    H[h]={g,col,node,area,shade,bN,bA,mesh,bmesh,mat,back,pos,n};
+    H[h]={g,col,node,area,shade,bN,bA,mesh,bmesh,mat,back,pos,n,pos0:pos.slice(),disp:new Float32Array(n)};
   }
   // tracts
   const cnt=sec(buf,'tract_counts'), q=sec(buf,'tract_pts');TENDS=sec(buf,'tract_ends');TOFF=new Uint32Array(cnt.length+1);for(let i=0;i<cnt.length;i++)TOFF[i+1]=TOFF[i]+cnt[i];
@@ -109,6 +109,7 @@ function buildBrain(buf){
   for(let s=0;s<cnt.length;s++){let x=0,y=0,z=0;for(let k=TOFF[s];k<TOFF[s+1];k++){x+=q[3*k];y+=q[3*k+1];z+=q[3*k+2];TP[3*k]=x/10;TP[3*k+1]=y/10;TP[3*k+2]=z/10;}}
   // MRI
   const m=M.mri;MRI={v:sec(buf,'mri'),nx:m.dims[0],ny:m.dims[1],nz:m.dims[2],o:m.origin};
+  buildVentricles(buf);
 }
 
 // ---------- coloring ----------
@@ -135,7 +136,8 @@ function recolor(){
       if(nd===255){c=tmp.setRGB(0.42,0.43,0.46);}
       else{
         const id=NID[nd]+'_'+h;
-        if(S.mode==='glasser'){c=tmp.copy(GCOL[area[i]-1]);}
+        if(LS.heat&&LG){const v=Math.min(1,d.disp[i]/12);c=tmp.setHSL((1-v)*0.66,0.85,0.5);}
+        else if(S.mode==='glasser'){c=tmp.copy(GCOL[area[i]-1]);}
         else if(S.mode==='lobes'){c=tmp.copy(lobeCol[P[nd].lobe]);}
         else c=tmp.copy(nodeCol[nd]);
         if(S.sel){
@@ -162,9 +164,14 @@ function nodeCode(){if(!S.sel)return null;const i=NIDX[baseOf(S.sel)];return hem
 function tractColorArr(t){
   const segs=[];const cols=[];const base=new THREE.Color(BCOL[t.b]||'#ffffff');
   const code=nodeCode(), filt=code!==null&&(t.b==='CC'||S.filtAll);
+  const PP=(LG&&TPd)?TPd:TP, les=!!(LG&&TPd);
   for(let s=t.s0;s<t.s0+t.ns;s++){if(filt&&TENDS[2*s]!==code&&TENDS[2*s+1]!==code)continue;for(let k=TOFF[s];k<TOFF[s+1]-1;k++){
-    const x0=TP[3*k],y0=TP[3*k+1],z0=TP[3*k+2],x1=TP[3*k+3],y1=TP[3*k+4],z1=TP[3*k+5];segs.push(x0,y0,z0,x1,y1,z1);
+    const x0=PP[3*k],y0=PP[3*k+1],z0=PP[3*k+2],x1=PP[3*k+3],y1=PP[3*k+4],z1=PP[3*k+5];segs.push(x0,y0,z0,x1,y1,z1);
     let c=base;if(S.tcol==='dir'){const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),dz=Math.abs(z1-z0),L=Math.hypot(dx,dy,dz)||1;c=tmp.setRGB(dx/L,dy/L,dz/L);}
+    else if(les&&S.tcol==='disp'){const v=Math.min(1,(TDISP[k]+TDISP[k+1])/2/12);c=tmp.setHSL((1-v)*0.66,0.9,0.52);}
+    else if(les&&S.tcol==='strain'&&LS.type==='intra'&&(footprint(TP[3*k],TP[3*k+1],TP[3*k+2])||footprint(TP[3*k+3],TP[3*k+4],TP[3*k+5]))){c=tmp.set(footCol());}
+    else if(les&&S.tcol==='strain'){const l0=Math.hypot(TP[3*k+3]-TP[3*k],TP[3*k+4]-TP[3*k+1],TP[3*k+5]-TP[3*k+2])||1;const st=Math.hypot(x1-x0,y1-y0,z1-z0)/l0-1;const v=Math.max(0,Math.min(1,st/0.3));c=tmp.setHSL((1-v)*0.33,0.95,0.5);}
+    else if(les&&S.tcol==='pattern'){const mx=(x0+x1)/2,my=(y0+y1)/2,mz=(z0+z1)/2;c=tmp.set((footprint(TP[3*k],TP[3*k+1],TP[3*k+2])||inLesion(mx,my,mz))?footCol():inEdema(mx,my,mz)?'#4dd0e1':((TDISP[k]+TDISP[k+1])/2>2?'#ffa726':'#78909c'));}
     cols.push(c.r,c.g,c.b,c.r,c.g,c.b);}}
   return {segs:new Float32Array(segs),cols:new Float32Array(cols)};
 }
@@ -186,7 +193,7 @@ function nodeBundles(id){ // tract ids relevant to a node
 }
 
 // ---------- arcs + labels ----------
-function centroid(id){const h=hemiOf(id),c=M[h+'_centroids'][baseOf(id)];if(!c)return null;const v=new THREE.Vector3(c[0],c[1],c[2]);v.x+=(h==='L'?-1:1)*S.sep;return v;}
+function centroid(id){const h=hemiOf(id),c=M[h+'_centroids'][baseOf(id)];if(!c)return null;const v=new THREE.Vector3(c[0],c[1],c[2]);if(LG){const o=new Float32Array(3);deformPoint(c[0],c[1],c[2],o,0);v.set(o[0],o[1],o[2]);}v.x+=(h==='L'?-1:1)*S.sep;return v;}
 let labelItems=[];
 function clearArcs(){while(arcGroup.children.length){const o=arcGroup.children.pop();o.geometry&&o.geometry.dispose();}}
 function buildArcs(){
@@ -234,21 +241,25 @@ function applyClipping(){
   const act=activePlanes(), pls=act.map(a=>a[1]);
   for(const h of ['L','R']){if(!H[h])continue;H[h].mat.clippingPlanes=pls;H[h].back.clippingPlanes=pls;H[h].mat.clipIntersection=S.wedge;H[h].back.clipIntersection=S.wedge;H[h].mat.needsUpdate=true;H[h].back.needsUpdate=true;}
   for(const id in tractObj){const m=tractObj[id].material;m.clippingPlanes=S.clipTr?pls:[];m.clipIntersection=S.wedge;m.needsUpdate=true;}
-  buildSlices(act);
+  lesionClip();buildSlices(act);
 }
+const SPAD=14;
 function sliceTexture(ax,pos){
-  const {v,nx,ny,nz,o}=MRI;let w,hgt,get;
-  if(ax==='x'){const i=Math.round(pos-o[0]);w=ny;hgt=nz;get=(u,t)=>(i<0||i>=nx)?0:v[t*ny*nx+u*nx+i];}
-  else if(ax==='y'){const j=Math.round(pos-o[1]);w=nx;hgt=nz;get=(u,t)=>(j<0||j>=ny)?0:v[t*ny*nx+j*nx+u];}
-  else{const k=Math.round(pos-o[2]);w=nx;hgt=ny;get=(u,t)=>(k<0||k>=nz)?0:v[k*ny*nx+t*nx+u];}
+  const {v,nx,ny,nz,o}=MRI,PD=SPAD;let w,hgt,get;const inb=(a,n)=>a>=0&&a<n;
+  if(ax==='x'){const i=Math.round(pos-o[0]);w=ny+2*PD;hgt=nz+2*PD;get=(u,t)=>{const j=u-PD,k=t-PD;return (inb(i,nx)&&inb(j,ny)&&inb(k,nz))?v[k*ny*nx+j*nx+i]:0;};}
+  else if(ax==='y'){const j=Math.round(pos-o[1]);w=nx+2*PD;hgt=nz+2*PD;get=(u,t)=>{const i=u-PD,k=t-PD;return (inb(i,nx)&&inb(j,ny)&&inb(k,nz))?v[k*ny*nx+j*nx+i]:0;};}
+  else{const k=Math.round(pos-o[2]);w=nx+2*PD;hgt=ny+2*PD;get=(u,t)=>{const i=u-PD,j=t-PD;return (inb(i,nx)&&inb(j,ny)&&inb(k,nz))?v[k*ny*nx+j*nx+i]:0;};}
   const data=new Uint8Array(w*hgt*4);
-  for(let t=0;t<hgt;t++)for(let u=0;u<w;u++){const val=get(u,t),q=4*(t*w+u);data[q]=data[q+1]=data[q+2]=val;data[q+3]=val>6?255:0;}
+  if(LG){for(let t=0;t<hgt;t++)for(let u=0;u<w;u++){const q=4*(t*w+u);let xw,yw,zw;
+      if(ax==='x'){xw=pos;yw=o[1]-PD+u;zw=o[2]-PD+t;}else if(ax==='y'){xw=o[0]-PD+u;yw=pos;zw=o[2]-PD+t;}else{xw=o[0]-PD+u;yw=o[1]-PD+t;zw=pos;}
+      const px=lesionPixel(xw,yw,zw,v,o,nx,ny,nz);data[q]=px[0];data[q+1]=px[1];data[q+2]=px[2];data[q+3]=px[3];}}
+  else for(let t=0;t<hgt;t++)for(let u=0;u<w;u++){const val=get(u,t),q=4*(t*w+u);data[q]=data[q+1]=data[q+2]=val;data[q+3]=val>6?255:0;}
   const tex=new THREE.DataTexture(data,w,hgt,THREE.RGBAFormat);tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearFilter;tex.needsUpdate=true;return tex;
 }
 function buildSlices(act){
   while(sliceGroup.children.length){const o=sliceGroup.children.pop();o.geometry.dispose();o.material.map&&o.material.map.dispose();o.material.dispose();}
   if(!S.mri||!MRI)return;
-  const {nx,ny,nz,o}=MRI;const x0=o[0],x1=o[0]+nx-1,y0=o[1],y1=o[1]+ny-1,z0=o[2],z1=o[2]+nz-1;
+  const {nx,ny,nz,o}=MRI,PD=SPAD;const x0=o[0]-PD,x1=o[0]+nx-1+PD,y0=o[1]-PD,y1=o[1]+ny-1+PD,z0=o[2]-PD,z1=o[2]+nz-1+PD;
   act.forEach(([ax,pl])=>{const c=S.cuts[ax].pos;let pts;
     if(ax==='x')pts=[[c,y0,z0],[c,y1,z0],[c,y1,z1],[c,y0,z1]];
     else if(ax==='y')pts=[[x0,c,z0],[x1,c,z0],[x1,c,z1],[x0,c,z1]];
@@ -279,6 +290,10 @@ function pick(ev){
   cand.forEach(vi=>{const dx=d.pos[3*vi]-lp.x,dy=d.pos[3*vi+1]-lp.y,dz=d.pos[3*vi+2]-lp.z,dd=dx*dx+dy*dy+dz*dz;if(dd<bd){bd=dd;best=vi;}});
   return {h,v:best,node:d.node[best],area:d.area[best],point:hit.point};
 }
+function pickCortex(ev){const r=renderer.domElement.getBoundingClientRect();mouse.x=((ev.clientX-r.left)/r.width)*2-1;mouse.y=-((ev.clientY-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);
+  const objs=[];for(const h of ['L','R'])if(H[h]&&groups[h].visible)objs.push(H[h].mesh);const hits=ray.intersectObjects(objs,false);if(!hits.length)return null;
+  const hit=hits[0],h=hit.object.userData.h,f=hit.face,d=H[h];let best=f.a,bd=1e9;const lp=hit.object.worldToLocal(hit.point.clone());
+  [f.a,f.b,f.c].forEach(vi=>{const dd=(d.pos[3*vi]-lp.x)**2+(d.pos[3*vi+1]-lp.y)**2+(d.pos[3*vi+2]-lp.z)**2;if(dd<bd){bd=dd;best=vi;}});return {h,v:best,node:d.node[best]};}
 const tip=$('#tip');let lastMove=0,downPos=null;
 renderer.domElement.addEventListener('pointermove',ev=>{
   const now=performance.now();if(now-lastMove<45)return;lastMove=now;
@@ -297,10 +312,11 @@ renderer.domElement.addEventListener('pointerleave',()=>{tip.style.display='none
 renderer.domElement.addEventListener('pointerdown',ev=>{downPos=[ev.clientX,ev.clientY];});
 renderer.domElement.addEventListener('pointerup',ev=>{
   if(!downPos||Math.hypot(ev.clientX-downPos[0],ev.clientY-downPos[1])>5)return;
+  if(LS.placing){const ps=pickCortex(ev);if(ps)placeAt(ps);return;}
   const p=pick(ev);if(!p)return;
   if(p.tract)selectTract(p.tract);else if(p.node!==255)selectNode(P[p.node].id+'_'+p.h);
 });
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){clearSel();}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(LS.placing){$('#lsPlace').click();return;}clearSel();}});
 
 // ---------- selection ----------
 function hideAuto(){[...S.auto].forEach(id=>setTractVisible(id,false));S.auto.clear();}
@@ -326,7 +342,10 @@ function evRow(id,h){const r=ROWIDX[id];if(!r)return'';
 function nodeName(id){const p=P[NIDX[baseOf(id)]];return T(p.name)+' '+(hemiOf(id)==='L'?U('left')[0]:U('right')[0]);}
 function renderInfo(){
   const box=$('#info');const main=$('#main');
-  if(!S.sel&&!S.tract){main.classList.add('noinfo');box.innerHTML='';setTimeout(resize,0);return;}
+  if(!S.sel&&!S.tract){
+    if(LG&&IMPACT){main.classList.remove('noinfo');setTimeout(resize,0);box.innerHTML=lesionReportHTML(true);
+      $$('#info [data-tract]').forEach(e=>e.onclick=()=>selectTract(e.dataset.tract));$$('#info [data-node]').forEach(e=>e.onclick=()=>selectNode(e.dataset.node));return;}
+    main.classList.add('noinfo');box.innerHTML='';setTimeout(resize,0);return;}
   main.classList.remove('noinfo');setTimeout(resize,0);
   if(S.sel){
     const p=P[NIDX[baseOf(S.sel)]],h=hemiOf(S.sel);const key=p.id.startsWith('M1_')?'M1_*':p.id.startsWith('S1_')?'S1_*':p.id;
@@ -367,6 +386,7 @@ function renderInfo(){
     box.innerHTML=html;
     $$('#paintSeg button').forEach(b=>b.onclick=()=>{S.paint=b.dataset.v;updateAll();});
   }
+  if(LG&&IMPACT){box.insertAdjacentHTML('afterbegin','<div class="note" style="border-left-color:#e2574c">'+lesionReportHTML(false)+'</div>');const bb=$('#lsBack');if(bb)bb.onclick=()=>{S.sel=null;S.tract=null;hideAuto();updateAll();};}
   $$('#info [data-tract]').forEach(e=>e.onclick=()=>selectTract(e.dataset.tract));
   $$('#info [data-node]').forEach(e=>e.onclick=()=>selectNode(e.dataset.node));
 }
@@ -397,6 +417,10 @@ function drawLegend(ci,tn){
   if(S.sel)html+=`<div><span class="li"><span class="sw" style="background:#ff4d3d"></span>${esc(U('legend_sel'))}</span><span class="li"><span class="sw" style="background:linear-gradient(90deg,#FDE293,#8AB4F8)"></span>${esc(U('legend_conn'))}</span>${S.connFunc?`<span class="li"><span class="sw" style="background:#9aa0a6"></span>${esc(U('legend_func'))}</span>`:''}</div>`;
   if(S.tract&&S.paint==='hcp')html+=`<div><span class="li"><span class="sw" style="width:60px;background:linear-gradient(90deg,#ffeb59,#ff2d10)"></span>${esc(U('legend_heat'))}</span></div>`;
   if(S.shown.size&&S.tcol==='dir')html+=`<div class="small">${esc(U('dir_legend'))}</div>`;
+  if(LG&&S.shown.size&&S.tcol==='disp')html+=`<div><span class="li"><span class="sw" style="width:70px;background:linear-gradient(90deg,hsl(238,90%,52%),hsl(119,90%,52%),hsl(0,90%,52%))"></span>${esc(U('leg_disp'))}</span></div>`;
+  if(LG&&S.shown.size&&S.tcol==='strain')html+=`<div><span class="li"><span class="sw" style="width:70px;background:linear-gradient(90deg,hsl(119,95%,50%),hsl(60,95%,50%),hsl(0,95%,50%))"></span>${esc(U('leg_strain'))}</span></div>`;
+  if(LG&&S.shown.size&&S.tcol==='pattern')html+=`<div class="small"><span class="li"><span class="sw" style="background:#78909c"></span><span class="sw" style="background:#ffa726"></span><span class="sw" style="background:#4dd0e1"></span><span class="sw" style="background:#b388ff"></span><span class="sw" style="background:#ef5350"></span>${esc(U('leg_pattern'))}</span></div>`;
+  if(LG&&LS.heat)html+=`<div><span class="li"><span class="sw" style="width:70px;background:linear-gradient(90deg,hsl(238,85%,50%),hsl(119,85%,50%),hsl(0,85%,50%))"></span>${esc(U('ls_heat'))} · ${esc(U('leg_disp'))}</span></div>`;
   $('#legend').innerHTML=html;
 }
 
@@ -418,6 +442,7 @@ function saveHash(){clearTimeout(hashT);hashT=setTimeout(()=>{
   const q=new URLSearchParams();q.set('lang',lang);if(S.sel)q.set('node',S.sel);if(S.tract)q.set('tract',S.tract);if(S.shown.size)q.set('tracts',[...S.shown].join(','));
   if(S.mode!=='nodes')q.set('mode',S.mode);const cuts=['x','y','z'].filter(a=>S.cuts[a].on).map(a=>a+':'+S.cuts[a].pos+(S.cuts[a].flip?'f':''));if(cuts.length)q.set('cuts',cuts.join(','));
   if(S.wedge)q.set('wedge','1');if(S.sep)q.set('sep',S.sep);if(S.opac<1)q.set('op',S.opac);if(!S.hem.L)q.set('hideL','1');if(!S.hem.R)q.set('hideR','1');
+  const lh=lesionHash();if(lh)q.set('les',lh);if(S.tcol!=='tract')q.set('tcol',S.tcol);
   const c=camera.position;q.set('cam',[c.x,c.y,c.z].map(v=>v.toFixed(0)).join(','));
   history.replaceState(null,'','#'+q.toString());$('#tabChord').href='index.html#lang='+lang+(document.documentElement.dataset.theme==='dark'?'&theme=dark':'');},250);}
 function loadHash(){
@@ -427,6 +452,7 @@ function loadHash(){
   if(q.get('mode'))S.mode=q.get('mode');
   (q.get('cuts')||'').split(',').filter(Boolean).forEach(s=>{const ax=s[0],m=s.slice(2);S.cuts[ax].on=true;S.cuts[ax].flip=m.endsWith('f');S.cuts[ax].pos=parseFloat(m);});
   if(q.get('wedge'))S.wedge=true;if(q.get('sep'))S.sep=+q.get('sep');if(q.get('op'))S.opac=+q.get('op');if(q.get('hideL'))S.hem.L=false;if(q.get('hideR'))S.hem.R=false;
+  if(q.get('les'))lesionFromHash(q.get('les'));if(q.get('tcol'))S.tcol=q.get('tcol');
   if(q.get('cam')){const c=q.get('cam').split(',').map(Number);if(c.length===3&&c.every(isFinite))camera.position.set(...c);}
   return q;
 }
@@ -468,7 +494,8 @@ function wire(){
   $('#lblOn').onchange=e=>{S.labels=e.target.checked;renderLabels();};
   $('#autoTr').onchange=e=>{S.autoTr=e.target.checked;};
   $('#filtAll').onchange=e=>{S.filtAll=e.target.checked;refreshTractColors();};
-  $$('#tcolSeg button').forEach(b=>b.onclick=()=>{S.tcol=b.dataset.v;$$('#tcolSeg button').forEach(x=>x.classList.toggle('on',x===b));refreshTractColors();recolor();});
+  $('#tcolSel').value=S.tcol;$('#tcolSel').onchange=e=>{S.tcol=e.target.value;refreshTractColors();recolor();saveHash();};
+  wireLesion();
   $('#tOpac').oninput=e=>{S.tOpac=+e.target.value;$('#tOpacV').textContent=Math.round(S.tOpac*100)+'%';for(const id in tractObj)tractObj[id].material.opacity=S.tOpac;};
   $('#trNone').onclick=()=>{[...S.shown].forEach(id=>setTractVisible(id,false));renderTractList();saveHash();};
   $('#trAssoc').onclick=()=>{GROUPS[0][1].forEach(b=>['L','R'].forEach(h=>setTractVisible(b+'_'+h,true)));applyClipping();renderTractList();saveHash();};
@@ -489,6 +516,270 @@ function wire(){
   controls.addEventListener('end',saveHash);
 }
 
+// ---------- lesion simulation (expansive lesion, biomechanical model) ----------
+const V3=THREE.Vector3;
+const LS={on:false,placing:false,type:'intra',preset:'gbm',p0:null,n:null,depth:25,D:40,shape:'round',ratio:1.6,axis:'normal',g:1,mass:0.8,edema:15,swell:true,
+  esrc:'b15wm',E:1.9,nu:0.45,ks:0.5,membr:true,vent:true,ghost:false,heat:false};
+const PRESETS={
+  gbm:{type:'intra',D:40,shape:'round',ratio:1.3,axis:'normal',mass:0.8,edema:15,swell:true},
+  lgg:{type:'intra',D:45,shape:'ovoid',ratio:1.6,axis:'normal',mass:0.3,edema:0,swell:false},
+  meta:{type:'intra',D:25,shape:'round',ratio:1.2,axis:'normal',mass:1,edema:20,swell:true},
+  meningioma:{type:'extra',D:40,shape:'round',ratio:1.3,axis:'normal',mass:1,edema:6,swell:true}
+};
+const ESRC={b15wm:1.9,b15gm:1.4,b17:2.7,mre:9.9};
+const LCOL={gbm:'#e2574c',lgg:'#a98ad6',meta:'#ef8a3a',meningioma:'#d9b44a',custom:'#e2574c'};
+let LG=null, TPd=null, TDISP=null, IMPACT=null;
+const ghostObj={};
+const VENT={};
+function kappa(){return 4*Math.pow(10,2.4*LS.ks);}
+function ICin(x,y,z){const m=M.icmask,o=m.origin,d=m.dims;const i=Math.round((x-o[0])/2),j=Math.round((y-o[1])/2),k=Math.round((z-o[2])/2);
+  if(i<0||j<0||k<0||i>=d[0]||j>=d[1]||k>=d[2])return false;return ICM[k*d[1]*d[0]+j*d[0]+i]===1;}
+let ICM=null;
+const NA=64,NE=32;
+function lesionGeom(){
+  if(!LS.on||!LS.p0){LG=null;return;}
+  const n=LS.n.clone().normalize();
+  const c=LS.type==='intra'?LS.p0.clone().addScaledVector(n,-LS.depth):LS.p0.clone().addScaledVector(n,2.0);
+  const e1=({normal:n.clone(),ap:new V3(0,1,0),cc:new V3(0,0,1),lr:new V3(1,0,0)})[LS.shape==='round'?'normal':LS.axis].normalize();
+  const hlp=Math.abs(e1.z)<0.9?new V3(0,0,1):new V3(1,0,0);const e2=new V3().crossVectors(e1,hlp).normalize();const e3=new V3().crossVectors(e1,e2).normalize();
+  const R=Math.max(0.3,LS.D/2*LS.g);const a1=R,a2=LS.shape==='round'?R:R/LS.ratio,a3=a2;
+  const aM=Math.cbrt(a1*a2*a3);const mass=LS.type==='extra'?1:LS.mass;
+  const Ve=(LS.swell&&LS.edema>0)?0.10*(Math.pow((aM+LS.edema*LS.g)/aM,3)-1):0;
+  const V=mass+Ve;
+  const lam=2*LS.nu/(1-2*LS.nu);const k=kappa();const c1=3*lam+2+k;
+  // distance to the inner skull along each direction (ray marching in the intracranial mask)
+  const bTab=new Float32Array(NA*NE);
+  for(let ie=0;ie<NE;ie++){const el=-Math.PI/2+(ie+0.5)*Math.PI/NE,ce=Math.cos(el),se=Math.sin(el);
+    for(let ia=0;ia<NA;ia++){const az=(ia+0.5)*2*Math.PI/NA,dx=ce*Math.cos(az),dy=ce*Math.sin(az),dz=se;let t=0;
+      while(t<200&&ICin(c.x+dx*t,c.y+dy*t,c.z+dz*t))t+=1;bTab[ie*NA+ia]=Math.max(t,0.5);}}
+  let bOut=0;if(LS.type==='extra'){while(bOut<15&&ICin(c.x+n.x*bOut,c.y+n.y*bOut,c.z+n.z*bOut))bOut+=0.5;}
+  LG={c,n,e1,e2,e3,a1,a2,a3,aM,V,mass,k,c1,bTab,ed:LS.edema*LS.g,bOut};
+}
+function bLook(ux,uy,uz){let ia=Math.floor((Math.atan2(uy,ux)/(2*Math.PI)+1)*NA)%NA;let ie=Math.floor((Math.asin(Math.max(-1,Math.min(1,uz)))+Math.PI/2)/Math.PI*NE);if(ie<0)ie=0;if(ie>=NE)ie=NE-1;return LG.bTab[ie*NA+ia];}
+function phiL(r,a,b){ // Lamé: elastic sphere (a..b) with elastic support at b; ratio to infinite-medium solution
+  if(b<=a+0.5)return 0;const c2=(LG.k-4)/(b*b*b),ratio=c2/LG.c1;const B=1/(1/(a*a)-a*ratio),A=-B*ratio;
+  const f=(A*r+B/(r*r))*r*r/(a*a);return f<0?0:f>1?1:f;}
+function falxEdge(y){return y>20?30-(y-20)*0.8:(y<-40?30+(y+40)*0.5:30);}
+function tent(y){return -5-(y+35)*0.17;}
+function membrane(x,y,z){let f=1;const c=LG.c;
+  if(Math.abs(c.x)>3&&Math.sign(x)!==Math.sign(c.x)&&Math.abs(x)>1&&z>falxEdge(y))f*=0.2;
+  const ci=c.y<-35&&c.z<tent(c.y),pi=y<-35&&z<tent(y);if(ci!==pi)f*=0.3;return f;}
+function scaledRho(x,y,z,extra){const L=LG,qx=x-L.c.x,qy=y-L.c.y,qz=z-L.c.z;
+  const s1=(qx*L.e1.x+qy*L.e1.y+qz*L.e1.z)/(L.a1+extra),s2=(qx*L.e2.x+qy*L.e2.y+qz*L.e2.z)/(L.a2+extra),s3=(qx*L.e3.x+qy*L.e3.y+qz*L.e3.z)/(L.a3+extra);
+  return Math.sqrt(s1*s1+s2*s2+s3*s3);}
+function brainSide(x,y,z){if(LS.type!=='extra')return true;const L=LG;return (x-L.c.x)*L.n.x+(y-L.c.y)*L.n.y+(z-L.c.z)*L.n.z<=L.bOut+0.5;}
+function footprint(x,y,z){return LG&&scaledRho(x,y,z,0)<1&&brainSide(x,y,z);}
+function footPat(){return LS.type==='extra'?'dis':(LS.mass<0.6?'inf':'dsr');}
+function footCol(){return {inf:'#b388ff',dsr:'#ef5350',dis:'#ffa726'}[footPat()];}
+function inLesion(x,y,z){return LG&&scaledRho(x,y,z,0)<0.97&&brainSide(x,y,z);}
+function inEdema(x,y,z){return LG&&LG.ed>0.5&&scaledRho(x,y,z,LG.ed)<1&&brainSide(x,y,z);}
+function deformPoint(x,y,z,out,oi){ // returns displacement magnitude (mm)
+  const L=LG;if(!L){out[oi]=x;out[oi+1]=y;out[oi+2]=z;return 0;}
+  const qx=x-L.c.x,qy=y-L.c.y,qz=z-L.c.z;let r=Math.sqrt(qx*qx+qy*qy+qz*qz);if(r<1e-4)r=1e-4;
+  const s1=(qx*L.e1.x+qy*L.e1.y+qz*L.e1.z)/L.a1,s2=(qx*L.e2.x+qy*L.e2.y+qz*L.e2.z)/L.a2,s3=(qx*L.e3.x+qy*L.e3.y+qz*L.e3.z)/L.a3;
+  let rho=Math.sqrt(s1*s1+s2*s2+s3*s3);if(rho<1e-6)rho=1e-6;
+  const aDir=r/rho, rInc=r*Math.cbrt(rho*rho*rho+L.V)/rho;
+  const ux=qx/r,uy=qy/r,uz=qz/r,b=bLook(ux,uy,uz);
+  let du=(rInc-r)*phiL(Math.max(r,aDir),aDir,b);
+  if(LS.membr)du*=membrane(x,y,z);
+  let rN=r+du;const rMin=Math.min(rInc,aDir);if(rN<rMin)rN=rMin;
+  if(r<b&&rN>b-0.5)rN=Math.max(r,b-0.5);
+  const k=rN/r;out[oi]=L.c.x+qx*k;out[oi+1]=L.c.y+qy*k;out[oi+2]=L.c.z+qz*k;return rN-r;
+}
+const _d=new Float32Array(3);
+function deformInv(x,y,z,out){let px=x,py=y,pz=z;for(let it=0;it<5;it++){deformPoint(px,py,pz,_d,0);px-= _d[0]-x;py-=_d[1]-y;pz-=_d[2]-z;}out[0]=px;out[1]=py;out[2]=pz;}
+
+// --- meshes: lesion, edema, ventricles
+const lesGeo=new THREE.SphereGeometry(1,56,36);
+const lesMat=new THREE.MeshPhongMaterial({color:0xe2574c,transparent:true,opacity:0.8,shininess:40,clippingPlanes:[],side:THREE.FrontSide});
+const edMat=new THREE.MeshLambertMaterial({color:0x4dd0e1,transparent:true,opacity:0.16,depthWrite:false,clippingPlanes:[],side:THREE.DoubleSide});
+const lesMesh=new THREE.Mesh(lesGeo,lesMat),edMesh=new THREE.Mesh(lesGeo,edMat);lesMesh.renderOrder=3;edMesh.renderOrder=4;lesMesh.visible=edMesh.visible=false;scene.add(lesMesh);scene.add(edMesh);
+const halfPlane=new THREE.Plane();
+function updateLesionMeshes(){
+  if(!LG){lesMesh.visible=edMesh.visible=false;return;}
+  const L=LG,m=new THREE.Matrix4().makeBasis(L.e1,L.e2,L.e3),q=new THREE.Quaternion().setFromRotationMatrix(m);
+  lesMat.color.set(LCOL[LS.preset]||LCOL.custom);
+  [[lesMesh,0],[edMesh,L.ed]].forEach(([o,e])=>{o.position.copy(L.c);o.quaternion.copy(q);o.scale.set(L.a1+e,L.a2+e,L.a3+e);});
+  lesMesh.visible=true;edMesh.visible=L.ed>0.5;
+  lesionClip();
+}
+function lesionClip(){
+  const pls=activePlanes().map(a=>a[1]);let extra=[];
+  if(LG&&LS.type==='extra'){halfPlane.normal.copy(LG.n).negate();halfPlane.constant=LG.n.dot(LG.c)+LG.bOut;extra=[halfPlane];}
+  lesMat.clippingPlanes=pls.concat(extra);edMat.clippingPlanes=pls.concat(extra);lesMat.clipIntersection=false;edMat.clipIntersection=false;
+  if(S.wedge&&pls.length){lesMat.clippingPlanes=extra;edMat.clippingPlanes=extra;} // wedge: keep the lesion whole
+  lesMat.needsUpdate=edMat.needsUpdate=true;
+  if(VENT.mat){VENT.mat.clippingPlanes=pls;VENT.mat.clipIntersection=S.wedge;VENT.mat.needsUpdate=true;}
+}
+function buildVentricles(buf){
+  const p16=sec(buf,'vent_pos'),idx=sec(buf,'vent_idx');const pos=new Float32Array(p16.length);for(let i=0;i<p16.length;i++)pos[i]=p16[i]/50;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx),1));g.computeVertexNormals();
+  const mat=new THREE.MeshLambertMaterial({color:0x4fa3e0,transparent:true,opacity:0.9,clippingPlanes:[],side:THREE.DoubleSide});
+  const mesh=new THREE.Mesh(g,mat);mesh.renderOrder=1;mesh.visible=false;scene.add(mesh);
+  Object.assign(VENT,{g,mat,mesh,pos0:pos.slice(),idx:new Uint32Array(idx)});VENT.vol0=meshVolume(pos,VENT.idx);
+  ICM=sec(buf,'icmask');
+}
+function meshVolume(p,f){let v=0;for(let i=0;i<f.length;i+=3){const a=3*f[i],b=3*f[i+1],c=3*f[i+2];
+  v+=p[a]*(p[b+1]*p[c+2]-p[b+2]*p[c+1])-p[a+1]*(p[b]*p[c+2]-p[b+2]*p[c])+p[a+2]*(p[b]*p[c+1]-p[b+1]*p[c]);}return Math.abs(v/6);}
+
+// --- apply deformation
+function deformAll(){
+  for(const h of ['L','R']){const d=H[h];if(!d)continue;const pa=d.g.attributes.position.array;
+    if(!LG){pa.set(d.pos0);d.disp.fill(0);}else for(let i=0;i<d.n;i++)d.disp[i]=deformPoint(d.pos0[3*i],d.pos0[3*i+1],d.pos0[3*i+2],pa,3*i);
+    d.g.attributes.position.needsUpdate=true;d.g.computeVertexNormals();d.g.computeBoundingSphere();}
+  if(LG){if(!TPd){TPd=new Float32Array(TP.length);TDISP=new Float32Array(TP.length/3);}for(let k=0;k<TDISP.length;k++)TDISP[k]=deformPoint(TP[3*k],TP[3*k+1],TP[3*k+2],TPd,3*k);}
+  if(VENT.g){const pa=VENT.g.attributes.position.array;if(!LG)pa.set(VENT.pos0);else for(let i=0;i<pa.length;i+=3)deformPoint(VENT.pos0[i],VENT.pos0[i+1],VENT.pos0[i+2],pa,i);
+    VENT.g.attributes.position.needsUpdate=true;VENT.g.computeVertexNormals();VENT.g.computeBoundingSphere();VENT.mesh.visible=LS.vent&&(!!LG||LS.ventAlways);}
+}
+let lesRAF=null,lesFull=false;
+function lesionUpdate(full){lesFull=lesFull||full;if(lesRAF)return;lesRAF=requestAnimationFrame(()=>{lesRAF=null;const f=lesFull;lesFull=false;lesionDo(f);});}
+function lesionDo(full){
+  lesionGeom();deformAll();updateLesionMeshes();
+  if(LG){S.sep=0;$('#sep').value=0;groups.L.position.x=groups.R.position.x=0;}
+  $('#sep').disabled=!!LG;
+  refreshTractColors();refreshGhosts();recolor();buildArcs();
+  if(full){applyClipping();IMPACT=LG?computeImpact():null;
+    if(LG&&LS.autoShow){LS.autoShow=false;if(S.shown.size===0){IMPACT.tracts.slice(0,6).forEach(t=>{setTractVisible(t.id,true);S.auto.add(t.id);});refreshTractColors();refreshGhosts();renderTractList();}}
+    renderInfo();saveHash();}
+  updateLesionUI();
+}
+function refreshGhosts(){
+  for(const id in ghostObj)ghostObj[id].visible=false;
+  if(!LG||!LS.ghost)return;
+  S.shown.forEach(id=>{let o=ghostObj[id];if(!o){const t=TRBYID[id];const segs=[];
+      for(let s=t.s0;s<t.s0+t.ns;s++)for(let k=TOFF[s];k<TOFF[s+1]-1;k++)segs.push(TP[3*k],TP[3*k+1],TP[3*k+2],TP[3*k+3],TP[3*k+4],TP[3*k+5]);
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(segs),3));
+      o=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x9aa0a6,transparent:true,opacity:0.22,depthWrite:false}));o.renderOrder=1;scene.add(o);ghostObj[id]=o;}
+    o.visible=true;});
+}
+
+// --- impact on tracts, nodes, ventricles
+function computeImpact(){
+  const L=LG,res={tracts:[],nodes:[]};
+  TR.forEach(t=>{let maxD=0,maxS=0,nL=0,nE=0,nD=0;
+    for(let s=t.s0;s<t.s0+t.ns;s++){let fl=false,fe=false,fd=false;
+      for(let k=TOFF[s];k<TOFF[s+1];k++){const d=TDISP[k];if(d>maxD)maxD=d;if(d>2)fd=true;const x=TPd[3*k],y=TPd[3*k+1],z=TPd[3*k+2];
+        const fp=footprint(TP[3*k],TP[3*k+1],TP[3*k+2]);
+        if(!fl&&(fp||inLesion(x,y,z)))fl=true;else if(!fe&&inEdema(x,y,z))fe=true;
+        if(k<TOFF[s+1]-1){const l0=Math.hypot(TP[3*k+3]-TP[3*k],TP[3*k+4]-TP[3*k+1],TP[3*k+5]-TP[3*k+2]);
+          if(l0>0.3&&!fp&&!footprint(TP[3*k+3],TP[3*k+4],TP[3*k+5])){const l1=Math.hypot(TPd[3*k+3]-x,TPd[3*k+4]-y,TPd[3*k+5]-z);const st=l1/l0-1;if(st>maxS)maxS=st;}}}
+      if(fl)nL++;else if(fe)nE++;else if(fd)nD++;}
+    const ns=t.ns||1,fL=nL/ns,fE=nE/ns,fD=nD/ns;
+    const pat=fL>=0.10?footPat():fE>=0.15?'ede':fD>=0.15?'dis':'ok';
+    if(maxD>0.5||nL>0||nE>0)res.tracts.push({id:t.id,b:t.b,h:t.h,maxD,maxS,fL,fE,fD,pat});});
+  res.tracts.sort((a,b)=>(b.fL+b.fE)*30+b.maxD-((a.fL+a.fE)*30+a.maxD));
+  const nodeStat={};
+  for(const h of ['L','R']){const d=H[h];if(!d)continue;const pa=d.g.attributes.position.array;
+    for(let i=0;i<d.n;i++){const nd=d.node[i];if(nd===255)continue;const key=NID[nd]+'_'+h;let st=nodeStat[key];if(!st)st=nodeStat[key]={id:key,maxD:0,inL:0,inE:0,n:0};
+      st.n++;if(d.disp[i]>st.maxD)st.maxD=d.disp[i];const x=pa[3*i],y=pa[3*i+1],z=pa[3*i+2];
+      if(footprint(d.pos0[3*i],d.pos0[3*i+1],d.pos0[3*i+2])||(scaledRho(x,y,z,0)<1.0&&brainSide(x,y,z)))st.inL++;else if(inEdema(x,y,z))st.inE++;}}
+  res.nodes=Object.values(nodeStat).filter(s=>s.inL>0||s.inE>0||s.maxD>3).sort((a,b)=>(b.inL*3+b.inE)/b.n*50+b.maxD-((a.inL*3+a.inE)/a.n*50+a.maxD)).slice(0,14);
+  const _m=new Float32Array(3);deformPoint(0,2,14,_m,0);res.mls=Math.abs(_m[0]);
+  if(VENT.g)res.ventPct=100*(meshVolume(VENT.g.attributes.position.array,VENT.idx)/VENT.vol0-1);
+  let dmax=0;for(const h of ['L','R'])if(H[h])for(let i=0;i<H[h].n;i++)if(H[h].disp[i]>dmax)dmax=H[h].disp[i];res.dmax=dmax;
+  res.smax=Math.max(0,...res.tracts.map(t=>t.maxS));
+  const half=LS.type==='extra'?0.5:1;res.vol=half*4/3*Math.PI*L.a1*L.a2*L.a3/1000;
+  res.ved=L.ed>0.5?half*4/3*Math.PI*((L.a1+L.ed)*(L.a2+L.ed)*(L.a3+L.ed)-L.a1*L.a2*L.a3)/1000:0;
+  const mu=LS.E/(2*(1+LS.nu)),lc=Math.max(1,L.aM/1.0);res.mu=mu;res.p=mu*(2.5-2/lc-0.5/Math.pow(lc,4));
+  return res;
+}
+
+// --- MRI slice inside a deformed brain (inverse mapping) + schematic lesion
+const _iv=new Float32Array(3);
+function lesionPixel(xw,yw,zw,V,o,nx,ny,nz){ // returns [r,g,b,a]
+  let val;
+  if(inLesion(xw,yw,zw)){const rho=scaledRho(xw,yw,zw,0);const pr=LS.preset;
+    if(pr==='gbm'||pr==='meta'){return rho>0.8?[245,130,115,255]:[95,55,55,255];}
+    if(pr==='meningioma')return [236,206,120,255];
+    if(pr==='lgg'){deformInv(xw,yw,zw,_iv);val=sampleV(_iv,V,o,nx,ny,nz);return [Math.min(255,val*0.6+90),Math.min(255,val*0.5+60),Math.min(255,val*0.7+110),255];}
+    return [230,90,80,255];}
+  deformInv(xw,yw,zw,_iv);val=sampleV(_iv,V,o,nx,ny,nz);
+  if(val<=6)return [0,0,0,0];
+  if(inEdema(xw,yw,zw))return [val*0.78,val*0.9,Math.min(255,val*1.02+18),255];
+  return [val,val,val,255];
+}
+function sampleV(p,V,o,nx,ny,nz){const i=Math.round(p[0]-o[0]),j=Math.round(p[1]-o[1]),k=Math.round(p[2]-o[2]);if(i<0||j<0||k<0||i>=nx||j>=ny||k>=nz)return 0;return V[k*ny*nx+j*nx+i];}
+
+// --- lesion placement
+function smoothNormal(h,vi){const d=H[h],p=d.pos0,nrm=d.g.attributes.normal.array;const x=p[3*vi],y=p[3*vi+1],z=p[3*vi+2];const n=new V3();
+  for(let i=0;i<d.n;i++){const dx=p[3*i]-x,dy=p[3*i+1]-y,dz=p[3*i+2]-z;if(dx*dx+dy*dy+dz*dz<225)n.x+=nrm[3*i],n.y+=nrm[3*i+1],n.z+=nrm[3*i+2];}
+  n.normalize();const out=new V3(x,y,z).sub(new V3(h==='L'?-30:30,-18,15)).normalize();if(n.dot(out)<0)n.negate();if(n.lengthSq()<0.5)n.copy(out);return n;}
+function startPlacing(){LS.placing=true;LS.wasOn=LS.on;LS.on=false;lesionDo(false);renderer.domElement.style.cursor='crosshair';updateLesionUI();}
+function placeAt(p){
+  if(!p||p.tract||p.node===undefined)return;
+  const d=H[p.h];LS.p0=new V3(d.pos0[3*p.v],d.pos0[3*p.v+1],d.pos0[3*p.v+2]);LS.n=smoothNormal(p.h,p.v);
+  LS.placing=false;LS.on=true;LS.autoShow=true;LS.vent=true;$('#lsVent').checked=true;
+  if(!S.opacTouched&&S.opac>=0.99){S.opacAuto=true;setOpac(0.5);}
+  lesionUpdate(true);
+}
+function clearLesion(){LS.on=false;LS.placing=false;LS.p0=null;hideAuto();IMPACT=null;lesionDo(true);}
+function applyPreset(k){LS.preset=k;const p=PRESETS[k];if(p)Object.assign(LS,p);syncLesionInputs();if(LS.on)lesionUpdate(true);}
+let playT=null;
+function playGrowth(){if(playT){cancelAnimationFrame(playT);playT=null;return;}const t0=performance.now(),dur=4500;
+  const step=()=>{const v=Math.min(1,(performance.now()-t0)/dur);LS.g=v;$('#lsG').value=v;lesionDo(v>=1);if(v<1)playT=requestAnimationFrame(step);else playT=null;};step();}
+
+// --- report
+function patBadge(p){const c={dsr:['#ef5350','r_pat_dsr'],inf:['#b388ff','r_pat_inf'],ede:['#4dd0e1','r_pat_ede'],dis:['#ffa726','r_pat_dis'],ok:['#78909c','r_pat_ok']}[p];
+  return `<span class="lvl" style="background:${c[0]}33;color:${c[0]};border:1px solid ${c[0]}">${esc(U(c[1]))}</span>`;}
+function lesionReportHTML(full){
+  const R=IMPACT;if(!R)return'';
+  const kv=(k,v)=>`<div class="kv" style="margin:0"><div class="k">${esc(U(k))}</div><b>${v}</b></div>`;
+  const prs=U('ps_'+LS.preset);
+  let html=`<h2>${esc(U('r_title'))}</h2><div class="sub">${esc(prs)} · ${esc(U(LS.type==='intra'?'ls_intra':'ls_extra'))} · Ø ${(LS.D*LS.g).toFixed(0)} mm${LS.shape==='ovoid'?' · '+esc(U('ls_ovoid'))+' '+LS.ratio.toFixed(1)+':1':''}</div>`;
+  if(!full)return html+`<div class="row"><button class="btn2" id="lsBack">${esc(U('r_back'))}</button></div>`;
+  html+=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">`+
+    kv('r_vol',R.vol.toFixed(1)+' ml')+kv('r_edema',R.ved.toFixed(1)+' ml')+kv('r_dmax',R.dmax.toFixed(1)+' mm')+kv('r_mls',R.mls.toFixed(1)+' mm')+
+    kv('r_vent',(R.ventPct>=0?'+':'')+(R.ventPct||0).toFixed(1)+' %')+kv('r_strain',(100*R.smax).toFixed(0)+' %')+
+    kv('r_press',R.p.toFixed(2)+' kPa · '+(R.p*7.5006).toFixed(0)+' mmHg')+kv('r_mu',R.mu.toFixed(2)+' kPa')+`</div>`;
+  html+=`<h4>${esc(U('r_nodes'))}</h4>`;
+  html+=R.nodes.length?R.nodes.map(s=>{const p=P[NIDX[baseOf(s.id)]],h=hemiOf(s.id);const fl=s.inL?U(LS.type==='extra'?'r_compressed':'r_inlesion'):s.inE?U('r_inedema'):U('r_displ')+' '+s.maxD.toFixed(1)+' mm';
+    return `<div class="conn" data-node="${s.id}" style="display:block"><b>${esc(nodeName(s.id))}</b> <span class="small">· ${esc(fl)}${s.inL||s.inE?' · '+s.maxD.toFixed(1)+' mm':''}</span><br><span class="small">${esc(T(h==='L'?p.fxHI:p.fxHD))}${p.des?' — DES: '+esc(T(p.des)):''}</span></div>`;}).join(''):`<span class="small">${esc(U('r_none'))}</span>`;
+  html+=`<h4>${esc(U('r_tracts'))}</h4>`;
+  html+=R.tracts.slice(0,14).map(t=>`<div class="conn" data-tract="${t.id}"><span class="sw" style="background:${BCOL[t.b]}"></span>${esc(BN(t.b))} ${t.h==='C'?'':(t.h==='L'?U('left')[0]:U('right')[0])} ${patBadge(t.pat)}<span class="tr">${t.maxD.toFixed(1)} mm · ${(100*t.maxS).toFixed(0)} %<br>${(100*(t.fL+t.fE+t.fD)).toFixed(0)} % ${esc(U('r_fibers'))}</span></div>`).join('')||`<span class="small">${esc(U('r_none'))}</span>`;
+  html+=`<div class="note">${esc(U('r_stiff_'+(LS.preset==='lgg'?'gbm':LS.preset==='custom'?'meta':LS.preset)))}</div>`;
+  html+=`<div class="note">${esc(U('r_strain_note'))}</div><div class="note">${esc(U('r_model'))}</div>`;
+  return html;
+}
+function updateLesionUI(){
+  const set=(id,t)=>{const e=$(id);if(e)e.textContent=t;};
+  set('#lsDV',(LS.D).toFixed(0)+' mm');set('#lsRatioV',LS.ratio.toFixed(1)+':1');set('#lsDepthV',LS.depth.toFixed(0)+' mm');set('#lsGV',Math.round(LS.g*100)+'%');
+  set('#lsMassV',Math.round(LS.mass*100)+'%');set('#lsEdemaV',LS.edema.toFixed(0)+' mm');set('#lsEV',LS.E.toFixed(1)+' kPa');set('#lsNuV',LS.nu.toFixed(3));
+  const k=kappa();set('#lsKV',k<15?U('conf_low'):k<150?U('conf_med'):U('conf_high'));
+  $$('.intraOnly').forEach(e=>e.style.display=LS.type==='intra'?'':'none');$$('.ovoidOnly').forEach(e=>e.style.display=LS.shape==='ovoid'?'':'none');
+  $$('#lsType button').forEach(b=>b.classList.toggle('on',b.dataset.v===LS.type));$$('#lsShape button').forEach(b=>b.classList.toggle('on',b.dataset.v===LS.shape));
+  const pb=$('#lsPlace');if(pb){pb.textContent=LS.placing?U('ls_placing'):U('ls_place');pb.classList.toggle('on',LS.placing);}
+  $('#lsPlay').textContent=playT?'❚❚':'▶';
+}
+function syncLesionInputs(){
+  $('#lsPreset').value=LS.preset;$('#lsD').value=LS.D;$('#lsRatio').value=LS.ratio;$('#lsAxis').value=LS.axis;$('#lsDepth').value=LS.depth;$('#lsG').value=LS.g;
+  $('#lsMass').value=LS.mass;$('#lsEdema').value=LS.edema;$('#lsSwell').checked=LS.swell;$('#lsEsrc').value=LS.esrc;$('#lsE').value=LS.E;$('#lsNu').value=LS.nu;$('#lsK').value=LS.ks;
+  $('#lsMembr').checked=LS.membr;$('#lsVent').checked=LS.vent;$('#lsGhost').checked=LS.ghost;$('#lsHeat').checked=LS.heat;updateLesionUI();
+}
+function wireLesion(){
+  $('#lsPreset').onchange=e=>applyPreset(e.target.value);
+  const custom=()=>{if(LS.preset!=='custom'){LS.preset='custom';$('#lsPreset').value='custom';}};
+  $$('#lsType button').forEach(b=>b.onclick=()=>{LS.type=b.dataset.v;custom();lesionUpdate(true);updateLesionUI();});
+  $$('#lsShape button').forEach(b=>b.onclick=()=>{LS.shape=b.dataset.v;lesionUpdate(true);updateLesionUI();});
+  $('#lsPlace').onclick=()=>{if(LS.placing){LS.placing=false;LS.on=!!LS.p0&&LS.wasOn;renderer.domElement.style.cursor='grab';lesionUpdate(true);}else startPlacing();};
+  $('#lsClear').onclick=clearLesion;$('#lsPlay').onclick=()=>{if(!LS.on)return;playGrowth();updateLesionUI();};
+  const rng=(id,key,cust,f)=>{const e=$(id);e.oninput=()=>{LS[key]=+e.target.value;if(cust)custom();if(f)f();updateLesionUI();if(LS.on)lesionUpdate(false);};e.onchange=()=>{if(LS.on)lesionUpdate(true);};};
+  rng('#lsD','D',false);rng('#lsRatio','ratio',false);rng('#lsDepth','depth',false);rng('#lsG','g',false);rng('#lsMass','mass',true);rng('#lsEdema','edema',true);
+  rng('#lsE','E',false,()=>{LS.esrc='custom';$('#lsEsrc').value='custom';});rng('#lsNu','nu',false);rng('#lsK','ks',false);
+  $('#lsAxis').onchange=e=>{LS.axis=e.target.value;lesionUpdate(true);};
+  $('#lsSwell').onchange=e=>{LS.swell=e.target.checked;custom();lesionUpdate(true);};
+  $('#lsEsrc').onchange=e=>{LS.esrc=e.target.value;if(ESRC[LS.esrc])LS.E=ESRC[LS.esrc];$('#lsE').value=LS.E;updateLesionUI();if(LS.on)lesionUpdate(true);};
+  $('#lsMembr').onchange=e=>{LS.membr=e.target.checked;lesionUpdate(true);};
+  $('#lsVent').onchange=e=>{LS.vent=e.target.checked;LS.ventAlways=e.target.checked&&!LS.on;if(VENT.mesh)VENT.mesh.visible=LS.vent&&(LS.on||LS.ventAlways);};
+  $('#lsGhost').onchange=e=>{LS.ghost=e.target.checked;refreshGhosts();};
+  $('#lsHeat').onchange=e=>{LS.heat=e.target.checked;recolor();};
+  syncLesionInputs();
+}
+function lesionHash(){if(!LS.on||!LS.p0)return null;const f=v=>+v.toFixed(2);
+  return [LS.type,f(LS.p0.x),f(LS.p0.y),f(LS.p0.z),f(LS.n.x),f(LS.n.y),f(LS.n.z),LS.D,LS.shape,LS.ratio,LS.axis,LS.depth,LS.g,LS.mass,LS.edema,LS.swell?1:0,LS.E,LS.nu,LS.ks,LS.preset,LS.membr?1:0].join('|');}
+function lesionFromHash(s){const a=s.split('|');if(a.length<20)return;
+  LS.type=a[0];LS.p0=new V3(+a[1],+a[2],+a[3]);LS.n=new V3(+a[4],+a[5],+a[6]);LS.D=+a[7];LS.shape=a[8];LS.ratio=+a[9];LS.axis=a[10];LS.depth=+a[11];LS.g=+a[12];LS.mass=+a[13];
+  LS.edema=+a[14];LS.swell=a[15]==='1';LS.E=+a[16];LS.nu=+a[17];LS.ks=+a[18];LS.preset=a[19];LS.membr=a[20]!=='0';LS.esrc='custom';LS.on=true;LS.vent=true;}
+
 // ---------- loop ----------
 function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera);placeLabels();}
 
@@ -499,15 +790,15 @@ function loop(){requestAnimationFrame(loop);controls.update();renderer.render(sc
   $$('#modeSeg button').forEach(x=>x.classList.toggle('on',x.dataset.v===S.mode));
   wire();resize();
   try{const buf=await decode();buildBrain(buf);}catch(e){$('#loading').innerHTML='Error: '+esc(e.message);console.error(e);return;}
-  applyHem();applySep();applyOpac();
+  applyHem();applySep();applyOpac();if(LS.on){LS.autoShow=!location.hash.includes('tracts=');}
   (q.get('tracts')||'').split(',').filter(id=>TRBYID[id]).forEach(id=>setTractVisible(id,true));
   applyLang();applyClipping();
   if(q.get('node')&&NIDX[baseOf(q.get('node'))]!==undefined){if(q.get('tracts'))S.sel=q.get('node');else selectNode(q.get('node'));}
   else if(q.get('tract')&&TRBYID[q.get('tract')]){S.tract=q.get('tract');setTractVisible(S.tract,true);}
-  updateAll();applyClipping();
+  updateAll();applyClipping();if(LS.on){if(!S.opacTouched&&S.opac>=0.99&&!q.get('op')){S.opacAuto=true;setOpac(0.5);}lesionDo(true);}
   $('#loading').style.display='none';setTimeout(()=>{$('#hint').style.opacity='0';$('#hint').style.transition='opacity 1s';},6000);
   loop();
-  window.__atlas3d={S,H,selectNode,selectTract,setView,applyClipping,recolor};
+  window.__atlas3d={S,H,LS,selectNode,selectTract,setView,applyClipping,recolor,placeAt,lesionDo,applyPreset,pickCortexAt:(x,y)=>pickCortex({clientX:x,clientY:y}),getImpact:()=>IMPACT,dbg:{inLesion,inEdema,scaledRho,brainSide,lesionPixel,LG:()=>LG,MRI:()=>MRI}};
   window.addEventListener('hashchange',()=>location.reload());
 })();
 })();

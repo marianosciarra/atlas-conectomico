@@ -12,3 +12,7 @@
 
 `mapping.py` contiene la correspondencia nodo → áreas HCP-MMP (provisional; ver también `docs/correspondencia_nodos_HCP-MMP.csv`).
 Los datos de tractos derivados se redistribuyen bajo CC BY-SA 4.0.
+
+## Simulación de lesión expansiva
+`python build_lesion.py` (después de `build.py`) agrega al paquete la malla de ventrículos (plantilla MNI152 2009a) y la máscara intracraneal a 2 mm que usa el modelo para medir la distancia al cráneo en cada dirección.
+El modelo está en `src/app.js` (sección `lesion simulation`): campo cercano incompresible + corrección de Lamé con soporte elástico en el cráneo, hoz y tienda como barreras parciales; deformación inversa de la RM para los cortes.

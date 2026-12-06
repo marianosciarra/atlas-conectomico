@@ -41,15 +41,51 @@
           <div class="row"><label><input type="checkbox" id="lblOn" checked><span data-u="labels_on">Etiquetas</span></label></div>
         </div>
       </div>
+      <div class="sec" id="secLes">
+        <h3 data-u="sec_lesion">Lesión expansiva (simulación)</h3>
+        <div class="body">
+          <div class="row"><select id="lsPreset" style="flex:1">
+            <option value="gbm" data-u="ps_gbm">Glioblastoma</option><option value="lgg" data-u="ps_lgg">Glioma de bajo grado</option>
+            <option value="meta" data-u="ps_meta">Metástasis</option><option value="meningioma" data-u="ps_meningioma">Meningioma</option>
+            <option value="custom" data-u="ps_custom">Personalizada</option></select></div>
+          <div class="row"><div class="seg" id="lsType"><button data-v="intra" class="on" data-u="ls_intra">Intraaxial</button><button data-v="extra" data-u="ls_extra">Extraaxial</button></div></div>
+          <div class="row"><button class="btn2" id="lsPlace" style="flex:1" data-u="ls_place">Ubicar con el cursor</button><button class="btn2" id="lsClear" data-u="ls_clear">Quitar</button></div>
+          <div class="row"><span data-u="ls_diam" style="min-width:92px">Diámetro</span><input type="range" id="lsD" min="6" max="70" value="40"><span class="val" id="lsDV"></span></div>
+          <div class="row"><div class="seg" id="lsShape"><button data-v="round" class="on" data-u="ls_round">Redonda</button><button data-v="ovoid" data-u="ls_ovoid">Ovoide</button></div></div>
+          <div class="row ovoidOnly"><span data-u="ls_ratio" style="min-width:92px">Relación de ejes</span><input type="range" id="lsRatio" min="1.1" max="3" step="0.1" value="1.6"><span class="val" id="lsRatioV"></span></div>
+          <div class="row ovoidOnly"><span data-u="ls_axis" style="min-width:92px">Eje mayor</span><select id="lsAxis" style="flex:1">
+            <option value="normal" data-u="ax_normal">Radial a la corteza</option><option value="ap" data-u="ax_ap">Anteroposterior</option>
+            <option value="cc" data-u="ax_cc">Craneocaudal</option><option value="lr" data-u="ax_lr">Laterolateral</option></select></div>
+          <div class="row intraOnly"><span data-u="ls_depth" style="min-width:92px">Profundidad del centro</span><input type="range" id="lsDepth" min="0" max="60" value="25"><span class="val" id="lsDepthV"></span></div>
+          <div class="row"><span data-u="ls_growth" style="min-width:92px">Crecimiento</span><input type="range" id="lsG" min="0" max="1" step="0.01" value="1"><span class="val" id="lsGV"></span><button class="btn2" id="lsPlay" title="▶">▶</button></div>
+          <div class="row intraOnly"><span data-u="ls_mass" style="min-width:92px">Efecto de masa</span><input type="range" id="lsMass" min="0" max="1" step="0.05" value="0.8"><span class="val" id="lsMassV"></span></div>
+          <div class="row"><span data-u="ls_edema" style="min-width:92px">Edema</span><input type="range" id="lsEdema" min="0" max="30" value="15"><span class="val" id="lsEdemaV"></span></div>
+          <div class="row"><label><input type="checkbox" id="lsSwell" checked><span data-u="ls_swell">El edema suma volumen (10 %)</span></label></div>
+          <div class="tgroup" data-u="ls_bio">Biomecánica</div>
+          <div class="row"><select id="lsEsrc" style="flex:1">
+            <option value="b15wm" data-u="es_b15wm">Budday 2015 · sustancia blanca (E 1,9 kPa)</option><option value="b15gm" data-u="es_b15gm">Budday 2015 · sustancia gris (E 1,4 kPa)</option>
+            <option value="b17" data-u="es_b17">Budday 2017 · Ogden, μ 0,4–1,4 kPa (E ≈ 2,7)</option><option value="mre" data-u="es_mre">MRE in vivo · Pepin 2018 (|G*| 3,3 kPa, dinámico)</option>
+            <option value="custom" data-u="es_custom">Personalizado</option></select></div>
+          <div class="row"><span style="min-width:92px">E</span><input type="range" id="lsE" min="0.3" max="10" step="0.1" value="1.9"><span class="val" id="lsEV"></span></div>
+          <div class="row"><span style="min-width:92px">ν (Poisson)</span><input type="range" id="lsNu" min="0.3" max="0.499" step="0.001" value="0.45"><span class="val" id="lsNuV"></span></div>
+          <div class="row"><span data-u="ls_conf" style="min-width:92px">Confinamiento</span><input type="range" id="lsK" min="0" max="1" step="0.01" value="0.5"><span class="val" id="lsKV"></span></div>
+          <div class="row"><label><input type="checkbox" id="lsMembr" checked><span data-u="ls_membr">Hoz del cerebro y tienda del cerebelo</span></label></div>
+          <div class="tgroup" data-u="ls_vis">Visualización</div>
+          <div class="row"><label><input type="checkbox" id="lsVent" checked><span data-u="ls_vent">Ventrículos</span></label></div>
+          <div class="row"><label><input type="checkbox" id="lsGhost"><span data-u="ls_ghost">Posición original de los tractos (fantasma)</span></label></div>
+          <div class="row"><label><input type="checkbox" id="lsHeat"><span data-u="ls_heat">Mapa de desplazamiento en la corteza</span></label></div>
+          <p class="small" data-u="ls_help">Elegí el tipo, tocá «Ubicar con el cursor» y hacé clic sobre la corteza. Mové el crecimiento para ver cómo se reorganizan los tractos.</p>
+        </div>
+      </div>
       <div class="sec" id="secTr">
         <h3 data-u="sec_tracts">Tractos (HCP1065)</h3>
         <div class="body">
           <div class="row"><label><input type="checkbox" id="autoTr" checked><span data-u="tracts_auto">Mostrar los tractos del nodo seleccionado</span></label></div>
           <div class="row"><label><input type="checkbox" id="filtAll"><span data-u="filt_node">Solo fibras que terminan en el nodo seleccionado</span></label></div>
-          <div class="row"><div class="seg" id="tcolSeg">
-            <button data-v="tract" class="on" data-u="color_tract">Color por tracto</button>
-            <button data-v="dir" data-u="color_dir">Direccional (RGB)</button>
-          </div></div>
+          <div class="row"><span data-u="color_by" style="min-width:86px">Color</span><select id="tcolSel" style="flex:1">
+            <option value="tract" data-u="color_tract">Por tracto</option><option value="dir" data-u="color_dir">Direccional (RGB)</option>
+            <option value="disp" data-u="tc_disp">Desplazamiento (lesión)</option><option value="strain" data-u="tc_strain">Estiramiento de fibras (lesión)</option>
+            <option value="pattern" data-u="tc_pattern">Patrón de compromiso (lesión)</option></select></div>
           <div class="row"><span data-u="tract_opacity" style="min-width:86px">Opacidad</span><input type="range" id="tOpac" min="0.1" max="1" step="0.05" value="0.85"><span class="val" id="tOpacV">85%</span></div>
           <div class="row"><button class="btn2" id="trNone" data-u="tracts_none">Ocultar todos</button><button class="btn2" id="trAssoc" data-u="tracts_assoc">Asociación (ambos)</button></div>
           <div id="tractList"></div>
