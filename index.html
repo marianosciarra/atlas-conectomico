@@ -266,6 +266,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             <p class="subtitle" data-i18n="header_subtitle">Modelo Hodotópico: 64 Nodos Corticales</p>
         </div>
         <div class="header-actions">
+            <button id="view3dBtn" class="icon-btn" title="Vista 3D" style="width:auto; padding:0 12px; gap:6px; font-size:12px; font-weight:600; background:#1a73e8; color:#fff; border-color:#1a73e8;">Vista 3D</button>
             <select id="langSelect" onchange="applyLanguage(this.value)" title="Idioma / Language">
                 <option value="es">ES</option>
                 <option value="en">EN</option>
@@ -1426,4 +1427,22 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         applyLanguage('es');
     </script>
 
+<script>
+/* Enlace a la Vista 3D (vista3d.html) y sincronización de idioma/tema por URL */
+(function(){
+  var L={es:'Vista 3D',en:'3D view',fr:'Vue 3D',pt:'Vista 3D',de:'3D-Ansicht'};
+  var btn=document.getElementById('view3dBtn'); if(!btn) return;
+  function upd(){ try{ btn.textContent='\u{1F9E0} '+(L[currentLang]||L.es); }catch(e){} }
+  var orig=window.applyLanguage;
+  if(typeof orig==='function'){ window.applyLanguage=function(l){ orig(l); upd(); }; }
+  btn.onclick=function(){
+    var dark=document.documentElement.getAttribute('data-theme')==='dark';
+    location.href='vista3d.html#lang='+(typeof currentLang!=='undefined'?currentLang:'es')+(dark?'':'&theme=light');
+  };
+  var h=location.hash||'';
+  var m=h.match(/lang=(es|en|fr|pt|de)/);
+  if(/theme=dark/.test(h) && document.documentElement.getAttribute('data-theme')!=='dark' && typeof toggleTheme==='function'){ toggleTheme(); }
+  if(m && typeof applyLanguage==='function'){ applyLanguage(m[1]); } else { upd(); }
+})();
+</script>
 </body></html>
