@@ -262,3 +262,31 @@ r_model:'Semianalytisches Modell: inkompressibles Nahfeld großer Verformung (di
 leg_disp:'Verschiebung 0 → 12 mm',leg_strain:'Dehnung 0 → 30 %',leg_pattern:'Intakt · Verdrängt · Ödematös · Infiltriert · Unterbrochen'}
 };
 for(const lg in L10N_LS)Object.assign(L10N[lg],L10N_LS[lg]);
+const L10N_V2={
+es:{ls_az:'Giro (axial)',ls_el:'Inclinación',ax_radial:'Radial',ax_ap2:'A-P',ax_cc2:'Cr-Cd',ax_lr2:'I-D',ls_ghost2:'Tractos originales',
+ ls_keys:'Mové la lesión arrastrándola con el mouse o con las flechas (1 mm; Shift = 5 mm): ↑ anterior · ↓ posterior · ← izquierda · → derecha · RePág/AvPág superior/inferior.',
+ cut_none:'Sin corte',cut_pos:'Posición',cut_center:'Centrar en la lesión o nodo',cut_help2:'Abre el cerebro en un plano para ver por dentro la RM, la lesión, los ventrículos y los tractos.',
+ nodes_list:'Lista de nodos (64)',tracts_list:'Lista de tractos',adv_title:'Configuración avanzada',adv_cuts:'Cortes',flip2:'Invertir el lado que se abre',ls_bio:'Biomecánica de la lesión',
+ adv_note:'Para un volumen lesional dado, E sólo cambia la presión y las tensiones; la forma del desplazamiento depende de ν y del confinamiento.'},
+en:{ls_az:'Rotation (axial)',ls_el:'Tilt',ax_radial:'Radial',ax_ap2:'A-P',ax_cc2:'Cr-Cd',ax_lr2:'L-R',ls_ghost2:'Original tracts',
+ ls_keys:'Move the lesion by dragging it with the mouse or with the arrow keys (1 mm; Shift = 5 mm): ↑ anterior · ↓ posterior · ← left · → right · PgUp/PgDn superior/inferior.',
+ cut_none:'No cut',cut_pos:'Position',cut_center:'Center on lesion or node',cut_help2:'Opens the brain along one plane to see the MRI, lesion, ventricles and tracts inside.',
+ nodes_list:'Node list (64)',tracts_list:'Tract list',adv_title:'Advanced settings',adv_cuts:'Cuts',flip2:'Flip the side that opens',ls_bio:'Lesion biomechanics',
+ adv_note:'For a given lesion volume, E only changes pressure and stresses; the displacement pattern depends on ν and confinement.'},
+fr:{ls_az:'Rotation (axiale)',ls_el:'Inclinaison',ax_radial:'Radial',ax_ap2:'A-P',ax_cc2:'Cr-Cd',ax_lr2:'G-D',ls_ghost2:'Faisceaux d’origine',
+ ls_keys:'Déplacez la lésion en la faisant glisser à la souris ou avec les flèches (1 mm ; Maj = 5 mm) : ↑ antérieur · ↓ postérieur · ← gauche · → droite · PgPréc/PgSuiv supérieur/inférieur.',
+ cut_none:'Sans coupe',cut_pos:'Position',cut_center:'Centrer sur la lésion ou le nœud',cut_help2:'Ouvre le cerveau selon un plan pour voir l’IRM, la lésion, les ventricules et les faisceaux à l’intérieur.',
+ nodes_list:'Liste des nœuds (64)',tracts_list:'Liste des faisceaux',adv_title:'Paramètres avancés',adv_cuts:'Coupes',flip2:'Inverser le côté ouvert',ls_bio:'Biomécanique de la lésion',
+ adv_note:'Pour un volume lésionnel donné, E ne change que la pression et les contraintes ; la forme du déplacement dépend de ν et du confinement.'},
+pt:{ls_az:'Giro (axial)',ls_el:'Inclinação',ax_radial:'Radial',ax_ap2:'A-P',ax_cc2:'Cr-Cd',ax_lr2:'E-D',ls_ghost2:'Tratos originais',
+ ls_keys:'Mova a lesão arrastando-a com o mouse ou com as setas (1 mm; Shift = 5 mm): ↑ anterior · ↓ posterior · ← esquerda · → direita · PgUp/PgDn superior/inferior.',
+ cut_none:'Sem corte',cut_pos:'Posição',cut_center:'Centrar na lesão ou nó',cut_help2:'Abre o cérebro num plano para ver por dentro a RM, a lesão, os ventrículos e os tratos.',
+ nodes_list:'Lista de nós (64)',tracts_list:'Lista de tratos',adv_title:'Configuração avançada',adv_cuts:'Cortes',flip2:'Inverter o lado que se abre',ls_bio:'Biomecânica da lesão',
+ adv_note:'Para um volume lesional dado, E só muda a pressão e as tensões; a forma do deslocamento depende de ν e do confinamento.'},
+de:{ls_az:'Drehung (axial)',ls_el:'Neigung',ax_radial:'Radial',ax_ap2:'A-P',ax_cc2:'Kr-Kd',ax_lr2:'L-R',ls_ghost2:'Ursprüngliche Bahnen',
+ ls_keys:'Läsion mit der Maus ziehen oder mit den Pfeiltasten bewegen (1 mm; Umschalt = 5 mm): ↑ anterior · ↓ posterior · ← links · → rechts · Bild↑/Bild↓ superior/inferior.',
+ cut_none:'Kein Schnitt',cut_pos:'Position',cut_center:'Auf Läsion oder Knoten zentrieren',cut_help2:'Öffnet das Gehirn entlang einer Ebene, um MRT, Läsion, Ventrikel und Bahnen im Inneren zu sehen.',
+ nodes_list:'Knotenliste (64)',tracts_list:'Bahnliste',adv_title:'Erweiterte Einstellungen',adv_cuts:'Schnitte',flip2:'Geöffnete Seite umkehren',ls_bio:'Biomechanik der Läsion',
+ adv_note:'Bei gegebenem Läsionsvolumen ändert E nur Druck und Spannungen; das Verschiebungsmuster hängt von ν und Einschluss ab.'}
+};
+for(const lg in L10N_V2)Object.assign(L10N[lg],L10N_V2[lg]);
