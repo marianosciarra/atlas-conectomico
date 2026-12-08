@@ -85,7 +85,7 @@ details.dd[open]>summary::before{content:"▾ "}
 .lbl{position:absolute;transform:translate(-50%,-130%);font-size:11px;font-weight:600;padding:2px 6px;border-radius:4px;background:rgba(32,33,36,.82);color:#fff;white-space:nowrap}
 .lbl.tr{background:rgba(255,255,255,.92);color:#202124;border:1px solid #e2574c}
 .lbl.sel{background:var(--sel);color:#111}
-#hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:12px;color:var(--text2);pointer-events:none;white-space:nowrap}
+#hint{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:12px;color:var(--text2);pointer-events:none;white-space:nowrap}
 #legend{position:absolute;left:12px;bottom:12px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;max-width:360px}
 #legend .li{display:inline-flex;align-items:center;gap:5px;margin:2px 9px 2px 0}
 #legend .sw{width:10px;height:10px;border-radius:3px}
@@ -94,6 +94,10 @@ details.dd[open]>summary::before{content:"▾ "}
 #viewBar button+button{border-left:1px solid var(--border)}
 #viewBar button.on{background:var(--accent-bg);color:var(--accent)}
 #viewBar button:hover:not(.on){color:var(--text)}
+#layerBar{position:absolute;left:12px;top:56px;display:flex;z-index:7;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--panel) 92%,transparent)}
+#layerBar button{border:0;background:transparent;color:var(--text2);padding:6px 12px;font:600 12px var(--font);cursor:pointer}
+#layerBar button+button{border-left:1px solid var(--border)}
+#layerBar button.on{background:var(--accent-bg);color:var(--accent)}
 #paneOv{position:absolute;inset:0;pointer-events:none;z-index:5}
 #paneOv .pane{position:absolute;top:0;bottom:0;border-left:1px solid var(--border)}
 #paneOv .pane:first-child{border-left:0}

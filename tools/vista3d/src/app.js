@@ -51,7 +51,7 @@ const GRAY=new THREE.Color('#8a8f98'), SELC=new THREE.Color('#ff4d3d'), WHITE=ne
 
 // ---------- state ----------
 const S={sel:null,tract:null,mode:'nodes',hem:{L:true,R:true},sep:0,opac:1,connAnat:true,connFunc:false,labels:true,autoTr:true,filtAll:false,tcol:'tract',tOpac:0.85,
- shown:new Set(),auto:new Set(),opacTouched:false,opacAuto:false,panes:[],panePos:{x:-35,y:-15,z:15},cuts:{x:{on:false,pos:-30,flip:false},y:{on:false,pos:-10,flip:false},z:{on:false,pos:20,flip:false}},mri:true,mriOp:0.92,wedge:false,clipTr:false,paint:'v23',hover:null};
+ shown:new Set(),auto:new Set(),opacTouched:false,opacAuto:false,layer:'cortex',panes:[],panePos:{x:-35,y:-15,z:15},cuts:{x:{on:false,pos:-30,flip:false},y:{on:false,pos:-10,flip:false},z:{on:false,pos:20,flip:false}},mri:true,mriOp:0.92,wedge:false,clipTr:false,paint:'v23',hover:null};
 
 // ---------- three setup ----------
 const stage=$('#stage');
@@ -329,7 +329,7 @@ function clearSel(){S.sel=null;S.tract=null;hideAuto();if(S.opacAuto){S.opacAuto
 function selectNode(id){
   S.sel=id;S.tract=null;
   if(S.autoTr){hideAuto();nodeBundles(id).forEach(t=>{if(!S.shown.has(t)){setTractVisible(t,true);S.auto.add(t);}});
-    if(S.auto.size&&!S.opacTouched&&!anyCut()&&S.opac>=0.99){S.opacAuto=true;setOpac(0.6);}}
+  }
   const h=hemiOf(id);if(!S.hem[h]){S.hem[h]=true;$('#hem'+h).checked=true;applyHem();}
   updateAll();
 }
@@ -441,7 +441,7 @@ function applyOpac(){const o=S.opac;for(const h of ['L','R']){if(!H[h])continue;
 let hashT=null;
 function saveHash(){clearTimeout(hashT);hashT=setTimeout(()=>{
   const q=new URLSearchParams();q.set('lang',lang);if(S.sel)q.set('node',S.sel);if(S.tract)q.set('tract',S.tract);if(S.shown.size)q.set('tracts',[...S.shown].join(','));
-  if(S.mode!=='nodes')q.set('mode',S.mode);if(S.panes.length){q.set('panes',S.panes.join(''));q.set('pp',['x','y','z'].map(a=>S.panePos[a]).join(','));}
+  if(S.mode!=='nodes')q.set('mode',S.mode);if(S.layer!=='cortex')q.set('layer',S.layer);if(S.panes.length){q.set('panes',S.panes.join(''));q.set('pp',['x','y','z'].map(a=>S.panePos[a]).join(','));}
   if(S.wedge)q.set('wedge','1');if(S.sep)q.set('sep',S.sep);if(S.opac<1)q.set('op',S.opac);if(!S.hem.L)q.set('hideL','1');if(!S.hem.R)q.set('hideR','1');
   const lh=lesionHash();if(lh)q.set('les',lh);if(S.tcol!=='tract')q.set('tcol',S.tcol);
   const c=camera.position;q.set('cam',[c.x,c.y,c.z].map(v=>v.toFixed(0)).join(','));
@@ -451,6 +451,7 @@ function loadHash(){
   if(q.get('lang')&&LANGS.includes(q.get('lang')))lang=q.get('lang');
   if(q.get('theme')==='light')document.documentElement.dataset.theme='light';
   if(q.get('mode'))S.mode=q.get('mode');
+  if(q.get('layer')==='subcort')S.layer='subcort';
   if(q.get('panes'))S.panes=q.get('panes').split('').filter(a=>'xyz'.includes(a));if(q.get('pp')){const v=q.get('pp').split(',').map(Number);if(v.length===3&&v.every(isFinite))S.panePos={x:v[0],y:v[1],z:v[2]};}
   if(q.get('wedge'))S.wedge=true;if(q.get('sep'))S.sep=+q.get('sep');if(q.get('op'))S.opac=+q.get('op');if(q.get('hideL'))S.hem.L=false;if(q.get('hideR'))S.hem.R=false;
   if(q.get('les'))lesionFromHash(q.get('les'));if(q.get('tcol'))S.tcol=q.get('tcol');
@@ -499,11 +500,15 @@ function paneCam(ax,aspect){let c=PCAM[ax];if(!c){c=PCAM[ax]=new THREE.Orthograp
   if(ax==='z')c.up.set(0,1,0);else c.up.set(0,0,1);c.position.copy(f).addScaledVector(dir,900);c.lookAt(f);c.updateMatrixWorld();return c;}
 function renderPanes(){
   const r=stage.getBoundingClientRect(),n=S.panes.length,w=r.width/n,h=r.height;renderer.setScissorTest(true);
+  const hide=[];for(const hh of ['L','R'])if(H[hh])hide.push(H[hh].mesh,H[hh].bmesh);if(VENT.mesh)hide.push(VENT.mesh);hide.push(lesMesh,edMesh,arcGroup);for(const id in ghostObj)hide.push(ghostObj[id]);
+  const vis=hide.map(o=>o.visible);hide.forEach(o=>o.visible=false);const gx=[groups.L.position.x,groups.R.position.x];groups.L.position.x=groups.R.position.x=0;
+  const ops=sliceGroup.children.map(m=>m.material.opacity);sliceGroup.children.forEach(m=>m.material.opacity=1);
   S.panes.forEach((ax,i)=>{const cam=paneCam(ax,w/h),pl=panePlane(ax);renderer.clippingPlanes=[pl];
     SLAB.normal.copy(pl.normal).negate();SLAB.constant=-pl.constant+8;
     sliceGroup.children.forEach(m=>m.visible=m.userData.ax===ax);
     renderer.setViewport(i*w,0,w,h);renderer.setScissor(i*w,0,w,h);renderer.render(scene,cam);});
-  renderer.setScissorTest(false);renderer.clippingPlanes=[];sliceGroup.children.forEach(m=>m.visible=true);}
+  renderer.setScissorTest(false);renderer.clippingPlanes=[];sliceGroup.children.forEach((m,i)=>{m.visible=true;m.material.opacity=ops[i];});
+  hide.forEach((o,i)=>o.visible=vis[i]);groups.L.position.x=gx[0];groups.R.position.x=gx[1];}
 function focusPoint(){if(LG)return LG.c;if(S.sel){const c=centroid(S.sel);if(c)return c;}return null;}
 function centerPanes(){const f=focusPoint();if(!f)return;for(const ax of ['x','y','z'])S.panePos[ax]=Math.max(PRANGE[ax][0],Math.min(PRANGE[ax][1],Math.round(f[ax])));}
 function togglePane(v){
@@ -513,7 +518,7 @@ function ensurePane(ax){if(S.panes.includes(ax))return;S.panes=S.panes.length?PO
 function applyPanes(){
   const pm=S.panes.length>0;controls.enabled=!pm;
   $$('#viewBar [data-pv]').forEach(b=>b.classList.toggle('on',b.dataset.pv==='3d'?!pm:S.panes.includes(b.dataset.pv)));
-  $('#labels').style.display=pm?'none':'';$('#gizmo').style.display=pm?'none':'';$('#legend').style.display=pm?'none':'';$('#pvCenter').style.display=pm?'':'none';
+  $('#labels').style.display=pm?'none':'';$('#gizmo').style.display=pm?'none':'';$('#legend').style.display=pm?'none':'';$('#layerBar').style.display=pm?'none':'';$('#pvCenter').style.display=pm?'':'none';
   if(pm){tip.style.display='none';}
   applyClipping();renderPaneOv();saveHash();}
 let paneT=null;
@@ -532,21 +537,31 @@ renderer.domElement.addEventListener('wheel',ev=>{if(!S.panes.length)return;ev.p
   if(ev.ctrlKey||ev.metaKey){PANE.zoom=Math.max(0.6,Math.min(4,PANE.zoom*(ev.deltaY>0?0.9:1.1)));return;}
   const RC=setRay(ev);if(!RC.pane)return;paneMove(RC.pane,S.panePos[RC.pane]+(ev.deltaY>0?-1:1)*(ev.shiftKey?5:1));},{passive:false});
 
+// ---------- Córtex / Subcort ----------
+function setLayer(ly){
+  S.layer=ly;const cx=ly==='cortex';
+  S.opacTouched=true;S.opacAuto=false;setOpac(cx?1:0.2);
+  S.connAnat=cx;S.connFunc=cx;$('#connAnat').checked=cx;$('#connFunc').checked=cx;
+  if(!cx&&S.sel&&S.autoTr&&!S.shown.size)nodeBundles(S.sel).forEach(t=>{setTractVisible(t,true);S.auto.add(t);});
+  syncLayerUI();updateAll();}
+function syncLayerUI(){$$('#layerBar [data-ly]').forEach(b=>b.classList.toggle('on',b.dataset.ly===S.layer));}
+
 // ---------- undo / redo ----------
 const HIST={undo:[],redo:[],cur:null,mute:0};
 function snapState(){const L=LS;return {LS:{type:L.type,p0:L.p0?L.p0.toArray():null,n:L.n?L.n.toArray():null,D:L.D,shape:L.shape,ratio:L.ratio,az:L.az,el:L.el,depth:L.depth,g:L.g,mass:L.mass,edema:L.edema,
   swell:L.swell,E:L.E,nu:L.nu,ks:L.ks,membr:L.membr,cav:L.cav,onlyComp:!!L.onlyComp,compN:L.compN,on:!!L.on,vent:L.vent,ghost:L.ghost,esrc:L.esrc},
-  sel:S.sel,tract:S.tract,mode:S.mode,opac:S.opac,hem:{...S.hem},shown:[...S.shown].sort(),tcol:S.tcol,panes:[...S.panes],panePos:{...S.panePos}};}
+  layer:S.layer,sel:S.sel,tract:S.tract,mode:S.mode,opac:S.opac,hem:{...S.hem},shown:[...S.shown].sort(),tcol:S.tcol,panes:[...S.panes],panePos:{...S.panePos}};}
 function sigOf(st){return JSON.stringify(st,(k,v)=>typeof v==='number'?Math.round(v*100)/100:v);}
 function recordHistory(){if(HIST.mute)return;const st=snapState(),sg=sigOf(st);if(HIST.cur&&HIST.cur.sg===sg)return;
   if(HIST.cur){HIST.undo.push(HIST.cur);if(HIST.undo.length>80)HIST.undo.shift();HIST.redo=[];}HIST.cur={st,sg};updateUndoUI();}
 function applyState(st){
   HIST.mute++;
   Object.assign(LS,st.LS);LS.p0=st.LS.p0?new THREE.Vector3(...st.LS.p0):null;LS.n=st.LS.n?new THREE.Vector3(...st.LS.n):null;LS.placing=false;
-  S.sel=st.sel;S.tract=st.tract;S.mode=st.mode;S.tcol=st.tcol;S.hem={...st.hem};S.panes=[...st.panes];S.panePos={...st.panePos};
+  S.layer=st.layer||'cortex';S.sel=st.sel;S.tract=st.tract;S.mode=st.mode;S.tcol=st.tcol;S.hem={...st.hem};S.panes=[...st.panes];S.panePos={...st.panePos};
   $$('#modeSeg button').forEach(x=>x.classList.toggle('on',x.dataset.v===S.mode));$('#hemL').checked=S.hem.L;$('#hemR').checked=S.hem.R;applyHem();$('#tcolSel').value=S.tcol;
   S.opacTouched=true;setOpac(st.opac);
   [...S.shown].forEach(id=>setTractVisible(id,false));S.auto.clear();st.shown.forEach(id=>setTractVisible(id,true));
+  $('#connAnat').checked=S.connAnat=S.layer==='cortex';$('#connFunc').checked=S.connFunc=S.layer==='cortex';syncLayerUI();
   syncLesionInputs();lesionDo(true);applyPanes();updateAll();renderTractList();
   setTimeout(()=>{HIST.mute--;const s2=snapState();HIST.cur={st:s2,sg:sigOf(s2)};updateUndoUI();},400);
 }
@@ -579,6 +594,7 @@ function wire(){
   $$('#viewBar [data-pv]').forEach(b=>b.onclick=()=>togglePane(b.dataset.pv));
   $('#pvCenter').onclick=()=>{PANE.follow=true;centerPanes();applyClipping();renderPaneOv();saveHash();};
   $('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;
+  $$('#layerBar [data-ly]').forEach(b=>b.onclick=()=>setLayer(b.dataset.ly));
   $('#advBtn').onclick=()=>openModal('advModal');
   $('#mriOn').onchange=e=>{S.mri=e.target.checked;applyClipping();};
   $('#mriOp').oninput=e=>{S.mriOp=+e.target.value;$('#mriOpV').textContent=Math.round(S.mriOp*100)+'%';sliceGroup.children.forEach(m=>m.material.opacity=S.mriOp);};
@@ -818,7 +834,7 @@ function placeAt(p){
   const d=H[p.h];LS.p0=new V3(d.pos0[3*p.v],d.pos0[3*p.v+1],d.pos0[3*p.v+2]);LS.n=smoothNormal(p.h,p.v);
   if(LS.az===90&&LS.el===0)anglesFromVec(LS.n);syncLesionInputs();
   LS.placing=false;LS.on=true;LS.autoShow=true;LS.vent=true;$('#lsVent').checked=true;
-  if(!S.opacTouched&&S.opac>=0.99){S.opacAuto=true;setOpac(0.5);}
+  setLayer('subcort');
   lesionUpdate(true);
 }
 function clearLesion(){if(LS.onlyComp){LS.onlyComp=false;$('#lsComp').checked=false;[...S.shown].forEach(id=>setTractVisible(id,false));(LS.prevShown||new Set()).forEach(id=>setTractVisible(id,true));}LS.on=false;LS.placing=false;LS.p0=null;hideAuto();IMPACT=null;lesionDo(true);}
@@ -880,17 +896,16 @@ function lesionReportHTML(full){
 }
 function updateLesionUI(){
   const set=(id,t)=>{const e=$(id);if(e)e.textContent=t;};
-  set('#lsDV',(LS.D).toFixed(0)+' mm');set('#lsRatioV',LS.ratio.toFixed(1)+':1');set('#lsDepthV',LS.depth.toFixed(0)+' mm');set('#lsGV',Math.round(LS.g*100)+'%');
+  set('#lsDV',(LS.D).toFixed(0)+' mm');set('#lsRatioV',LS.ratio.toFixed(1)+':1');set('#lsDepthV',LS.depth.toFixed(0)+' mm');
   set('#lsMassV',Math.round(LS.mass*100)+'%');set('#lsEdemaV',LS.edema.toFixed(0)+' mm');set('#lsEV',LS.E.toFixed(1)+' kPa');set('#lsNuV',LS.nu.toFixed(3));
   set('#lsAzV',LS.az+'°');set('#lsElV',LS.el+'°');
   const k=kappa();set('#lsKV',k<15?U('conf_low'):k<150?U('conf_med'):U('conf_high'));
   $$('.intraOnly').forEach(e=>e.style.display=LS.type==='intra'?'':'none');$$('.ovoidOnly').forEach(e=>e.style.display=LS.shape==='ovoid'?'':'none');
   $$('#lsType button').forEach(b=>b.classList.toggle('on',b.dataset.v===LS.type));$$('#lsShape button').forEach(b=>b.classList.toggle('on',b.dataset.v===LS.shape));
   const pb=$('#lsPlace');if(pb){pb.textContent=LS.placing?U('ls_placing'):U('ls_place');pb.classList.toggle('on',LS.placing);}
-  $('#lsPlay').textContent=playT?'❚❚':'▶';
 }
 function syncLesionInputs(){
-  $('#lsD').value=LS.D;$('#lsRatio').value=LS.ratio;$('#lsAz').value=LS.az;$('#lsEl').value=LS.el;$('#lsDepth').value=LS.depth;$('#lsG').value=LS.g;
+  $('#lsD').value=LS.D;$('#lsRatio').value=LS.ratio;$('#lsAz').value=LS.az;$('#lsEl').value=LS.el;$('#lsDepth').value=LS.depth;
   $('#lsMass').value=LS.mass;$('#lsEdema').value=LS.edema;$('#lsSwell').checked=LS.swell;$('#lsEsrc').value=LS.esrc;$('#lsE').value=LS.E;$('#lsNu').value=LS.nu;$('#lsK').value=LS.ks;
   $('#lsMembr').checked=LS.membr;$('#lsVent').checked=LS.vent;$('#lsGhost').checked=LS.ghost;$('#lsCav').checked=LS.cav;$('#lsComp').checked=!!LS.onlyComp;updateLesionUI();
 }
@@ -898,9 +913,9 @@ function wireLesion(){
   $$('#lsType button').forEach(b=>b.onclick=()=>{LS.type=b.dataset.v;if(LS.type==='extra')LS.mass=1;syncLesionInputs();lesionUpdate(true);});
   $$('#lsShape button').forEach(b=>b.onclick=()=>{LS.shape=b.dataset.v;if(LS.shape==='ovoid'&&LS.n&&LS.az===90&&LS.el===0)anglesFromVec(LS.n);syncLesionInputs();lesionUpdate(true);});
   $('#lsPlace').onclick=()=>{if(LS.placing){LS.placing=false;LS.on=!!LS.p0&&LS.wasOn;renderer.domElement.style.cursor='grab';lesionUpdate(true);}else startPlacing();};
-  $('#lsClear').onclick=clearLesion;$('#lsPlay').onclick=()=>{if(!LS.on)return;playGrowth();updateLesionUI();};
+  $('#lsClear').onclick=clearLesion;
   const rng=(id,key,f)=>{const el=$(id);el.addEventListener('input',()=>{LS[key]=+el.value;if(f)f();updateLesionUI();if(LS.on)lesionUpdate(false);});el.addEventListener('change',()=>{if(LS.on)lesionUpdate(true);});};
-  rng('#lsD','D');rng('#lsRatio','ratio');rng('#lsAz','az',()=>ensurePane('z'));rng('#lsEl','el',()=>ensurePane('x'));rng('#lsDepth','depth');rng('#lsG','g');rng('#lsMass','mass');rng('#lsEdema','edema');
+  rng('#lsD','D');rng('#lsRatio','ratio');rng('#lsAz','az',()=>ensurePane('z'));rng('#lsEl','el',()=>ensurePane('x'));rng('#lsDepth','depth');rng('#lsMass','mass');rng('#lsEdema','edema');
   rng('#lsE','E',()=>{LS.esrc='custom';$('#lsEsrc').value='custom';});rng('#lsNu','nu');rng('#lsK','ks');
   $$('#lsAxBtns button').forEach(b=>b.onclick=()=>{const k=b.dataset.ax;if(k==='normal'){if(LS.n)anglesFromVec(LS.n);}else if(k==='ap'){LS.az=90;LS.el=0;}else if(k==='cc'){LS.az=90;LS.el=90;}else{LS.az=0;LS.el=0;}syncLesionInputs();if(LS.on)lesionUpdate(true);});
   $('#lsSwell').onchange=e=>{LS.swell=e.target.checked;lesionUpdate(true);};
@@ -947,14 +962,14 @@ function loop(){requestAnimationFrame(loop);if(S.panes.length){renderPanes();ret
   const q=loadHash();
   $('#sep').value=S.sep;$('#opac').value=S.opac;$('#hemL').checked=S.hem.L;$('#hemR').checked=S.hem.R;
   $$('#modeSeg button').forEach(x=>x.classList.toggle('on',x.dataset.v===S.mode));
-  wire();resize();
+  wire();resize();if(S.layer==='subcort'){S.connAnat=S.connFunc=false;$('#connAnat').checked=false;$('#connFunc').checked=false;if(!new URLSearchParams(location.hash.slice(1)).get('op'))S.opac=0.2;}else{S.connFunc=true;$('#connFunc').checked=true;}syncLayerUI();
   try{const buf=await decode();buildBrain(buf);}catch(e){$('#loading').innerHTML='Error: '+esc(e.message);console.error(e);return;}
   applyHem();applySep();applyOpac();if(LS.on){LS.autoShow=!location.hash.includes('tracts=');}
   (q.get('tracts')||'').split(',').filter(id=>TRBYID[id]).forEach(id=>setTractVisible(id,true));
   applyLang();applyClipping();
   if(q.get('node')&&NIDX[baseOf(q.get('node'))]!==undefined){if(q.get('tracts'))S.sel=q.get('node');else selectNode(q.get('node'));}
   else if(q.get('tract')&&TRBYID[q.get('tract')]){S.tract=q.get('tract');setTractVisible(S.tract,true);}
-  updateAll();applyPanes();if(LS.on){if(!S.opacTouched&&S.opac>=0.99&&!q.get('op')){S.opacAuto=true;setOpac(0.5);}lesionDo(true);}
+  updateAll();applyPanes();if(LS.on){lesionDo(true);}
   $('#loading').style.display='none';setTimeout(()=>{$('#hint').style.opacity='0';$('#hint').style.transition='opacity 1s';},6000);
   loop();
   window.__atlas3d={S,H,LS,selectNode,selectTract,setView,applyClipping,recolor,placeAt,lesionDo,nudgeLesion,togglePane,undo,redo,pickCortexAt:(x,y)=>pickCortex({clientX:x,clientY:y}),getImpact:()=>IMPACT,dbg:{cam:()=>camera,hitLes:(x,y)=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=((x-r.left)/r.width)*2-1;mouse.y=-((y-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);lesMesh.updateMatrixWorld(true);return [ray.intersectObject(lesMesh,false).length,lesMesh.position.toArray().map(v=>+v.toFixed(1)),lesMesh.matrixWorld.elements.slice(12,15).map(v=>+v.toFixed(1)),ray.ray.origin.toArray().map(v=>+v.toFixed(0)),ray.ray.direction.toArray().map(v=>+v.toFixed(2)),lesGeo.boundingSphere&&lesGeo.boundingSphere.radius];},inLesion,inEdema,scaledRho,brainSide,lesionPixel,LG:()=>LG,MRI:()=>MRI}};
