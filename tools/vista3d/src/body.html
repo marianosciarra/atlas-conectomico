@@ -44,14 +44,6 @@
           <div class="row" ><label><input type="checkbox" id="lsVent" checked><span data-u="ls_vent">Ventrículos</span></label><label><input type="checkbox" id="lsGhost"><span data-u="ls_ghost2">Tractos originales</span></label></div>
         </div>
       </div>
-      <div class="sec" id="secCut">
-        <h3 data-u="sec_atlas">Atlas</h3>
-        <div class="body">
-          <div class="row"><div class="seg" id="cutSeg"><button data-v="" class="on" data-u="cut_none">Sin corte</button><button data-v="x" data-u="cut_sag">Sagital</button><button data-v="y" data-u="cut_cor">Coronal</button><button data-v="z" data-u="cut_axi">Axial</button></div></div>
-          <div class="row" id="cutPosRow"><span data-u="cut_pos" style="min-width:92px">Posición</span><input type="range" id="cutPos" min="-75" max="75" value="0"><span class="val" id="cutPosV"></span></div>
-          <div class="row"><button class="btn2" id="cutCenter" data-u="cut_center">Centrar en la lesión o nodo</button></div>
-        </div>
-      </div>
       <div class="sec" id="secParc">
         <h3 data-u="sec_parcels">Parcelas</h3>
         <div class="body">
@@ -96,7 +88,14 @@
       <div id="hint" data-u="hint">Pasá el cursor sobre la corteza · clic para seleccionar un nodo · arrastrá para rotar</div>
       <div id="tip"></div>
       <div id="legend"></div>
+      <div id="viewBar">
+        <button data-pv="3d" class="on">3D</button><button data-pv="z" data-u="cut_axi">Axial</button><button data-pv="y" data-u="cut_cor">Coronal</button><button data-pv="x" data-u="cut_sag">Sagital</button>
+        <button id="pvCenter" class="pvc" data-ut="pv_center" title="Centrar en la lesión" style="display:none"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+      </div>
+      <div id="paneOv"></div>
       <div id="stageBtns">
+        <button class="sbtn" id="undoBtn" data-ut="undo" title="Deshacer" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button class="sbtn" id="redoBtn" data-ut="redo" title="Rehacer" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
         <button class="sbtn" id="pngBtn" data-ut="png" title="Captura PNG"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
         <button class="sbtn" id="resetBtn" data-ut="reset" title="Restablecer"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button>
       </div>
@@ -125,8 +124,6 @@
   <div class="tgroup" data-u="adv_cuts">Cortes</div>
   <div class="row"><label><input type="checkbox" id="mriOn" checked><span data-u="show_mri">RM (MNI152) en el plano de corte</span></label></div>
   <div class="row"><span data-u="mri_opacity" style="min-width:92px">Opacidad RM</span><input type="range" id="mriOp" min="0.1" max="1" step="0.05" value="0.92"><span class="val" id="mriOpV">92%</span></div>
-  <div class="row"><label><input type="checkbox" id="clipTr"><span data-u="clip_tracts">Recortar también los tractos</span></label></div>
-  <div class="row"><label><input type="checkbox" id="cutFlip"><span data-u="flip2">Invertir el lado que se abre</span></label></div>
   <p class="small" data-u="adv_note">Para un volumen lesional dado, E sólo cambia la presión y las tensiones; la forma del desplazamiento depende de ν y del confinamiento.</p>
   <p><button class="btn2" onclick="this.closest('.modal').classList.remove('open')" data-u="close">Cerrar</button></p>
 </div></div>

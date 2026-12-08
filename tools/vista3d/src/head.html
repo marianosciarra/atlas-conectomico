@@ -89,6 +89,17 @@ details.dd[open]>summary::before{content:"▾ "}
 #legend{position:absolute;left:12px;bottom:12px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;max-width:360px}
 #legend .li{display:inline-flex;align-items:center;gap:5px;margin:2px 9px 2px 0}
 #legend .sw{width:10px;height:10px;border-radius:3px}
+#viewBar{position:absolute;left:12px;top:12px;display:flex;gap:0;z-index:7;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--panel) 92%,transparent)}
+#viewBar button{border:0;background:transparent;color:var(--text2);padding:7px 13px;font:600 12.5px var(--font);cursor:pointer;display:flex;align-items:center}
+#viewBar button+button{border-left:1px solid var(--border)}
+#viewBar button.on{background:var(--accent-bg);color:var(--accent)}
+#viewBar button:hover:not(.on){color:var(--text)}
+#paneOv{position:absolute;inset:0;pointer-events:none;z-index:5}
+#paneOv .pane{position:absolute;top:0;bottom:0;border-left:1px solid var(--border)}
+#paneOv .pane:first-child{border-left:0}
+#paneOv .pt{position:absolute;left:50%;transform:translateX(-50%);top:56px;font-size:12px;font-weight:600;color:var(--text);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:3px 9px;border-radius:12px;white-space:nowrap}
+#paneOv input{position:absolute;left:10%;width:80%;bottom:14px;pointer-events:auto;accent-color:var(--accent)}
+.sbtn:disabled{opacity:.35;cursor:default}
 #stageBtns{position:absolute;right:12px;top:12px;display:flex;gap:6px;z-index:6}
 .sbtn{width:34px;height:34px;border-radius:8px;border:1px solid var(--border);background:color-mix(in srgb,var(--panel) 90%,transparent);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .sbtn:hover{border-color:var(--accent);color:var(--accent)}
