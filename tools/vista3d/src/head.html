@@ -107,6 +107,24 @@ details.dd[open]>summary::before{content:"▾ "}
 #paneOv .pt{position:absolute;left:50%;transform:translateX(-50%);top:56px;font-size:12px;font-weight:600;color:var(--text);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:3px 9px;border-radius:12px;white-space:nowrap}
 #paneOv input{position:absolute;left:10%;width:80%;bottom:14px;pointer-events:auto;accent-color:var(--accent)}
 .sbtn:disabled{opacity:.35;cursor:default}
+#cfgPanel{position:absolute;right:12px;top:56px;width:340px;max-height:calc(100% - 70px);overflow-y:auto;z-index:8;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);display:none}
+#cfgPanel.open{display:block}
+.cfgHead{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--panel);z-index:1}
+.cfgHead button{border:0;background:transparent;color:var(--text2);font-size:20px;cursor:pointer;line-height:1}
+.cfgSec{border-bottom:1px solid var(--border)}
+.cfgSec>summary{cursor:pointer;padding:10px 14px;font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--text2);font-weight:700;list-style:none}
+.cfgSec>summary::before{content:"▸ "}.cfgSec[open]>summary::before{content:"▾ "}
+.cfgBody{padding:0 14px 12px}
+.lsTools{display:flex;gap:6px;align-items:center}
+.ibtn{width:38px;height:34px;border-radius:8px;border:1px solid var(--border);background:var(--panel2);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ibtn:hover{border-color:var(--accent);color:var(--accent)}
+.ibtn.on{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
+.ibtn:disabled{opacity:.35;cursor:default}
+.hemBtns{display:flex;gap:4px}
+.hemBtns .btn2{min-width:34px;background:color-mix(in srgb,var(--panel) 92%,transparent)}
+.hemBtns .btn2.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.legRow{display:flex;align-items:center;gap:8px}
+.legRow input[type=range]{width:110px;accent-color:var(--accent)}
 #stageBtns{position:absolute;right:12px;top:12px;display:flex;gap:6px;z-index:6}
 .sbtn{width:34px;height:34px;border-radius:8px;border:1px solid var(--border);background:color-mix(in srgb,var(--panel) 90%,transparent);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .sbtn:hover{border-color:var(--accent);color:var(--accent)}

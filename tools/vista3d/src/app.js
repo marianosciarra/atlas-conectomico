@@ -464,7 +464,7 @@ function setView(v){
   if(v==='medL'||v==='medR'){$('#hemL').checked=S.hem.L;$('#hemR').checked=S.hem.R;applyHem();}
   const dv=new THREE.Vector3(...dirs[v]).normalize().multiplyScalar(d);controls.target.copy(t);camera.position.copy(t).add(dv);camera.up.set(0,0,1);controls.update();saveHash();
 }
-function applyHem(){groups.L.visible=S.hem.L;groups.R.visible=S.hem.R;renderLabels();}
+function applyHem(){groups.L.visible=S.hem.L;groups.R.visible=S.hem.R;const bl=$('#hemBtnL'),br=$('#hemBtnR');if(bl){bl.classList.toggle('on',S.hem.L);br.classList.toggle('on',S.hem.R);}renderLabels();}
 function applySep(){groups.L.position.x=-S.sep;groups.R.position.x=S.sep;$('#sepV').textContent=S.sep+' mm';buildArcs();}
 function applyOpac(){const o=S.opac;for(const h of ['L','R']){if(!H[h])continue;const m=H[h].mat;m.transparent=o<1;m.opacity=o;m.depthWrite=o>=0.98;m.needsUpdate=true;H[h].bmesh.visible=o>=0.98;}$('#opacV').textContent=Math.round(o*100)+'%';}
 
@@ -494,7 +494,7 @@ function loadHash(){
 function applyLang(){
   document.documentElement.lang=lang;$('#langSel').value=lang;
   $$('[data-u]').forEach(e=>e.textContent=U(e.dataset.u));$$('[data-up]').forEach(e=>e.placeholder=U(e.dataset.up));$$('[data-ut]').forEach(e=>e.title=U(e.dataset.ut));
-  document.title=U('title')+' - '+U('tab_3d');
+  document.title=U('title')+' - '+U('tab_3d');if($('#hemBtnL')){$('#hemBtnL').textContent=U('left')[0];$('#hemBtnR').textContent=U('right')[0];}updateLesionUI();
   renderNodeList();renderTractList();renderInfo();renderLabels();recolor();saveHash();
 }
 
@@ -580,7 +580,7 @@ function syncLayerUI(){$$('#layerBar [data-ly]').forEach(b=>b.classList.toggle('
 // ---------- undo / redo ----------
 const HIST={undo:[],redo:[],cur:null,mute:0};
 function snapState(){const L=LS;return {LS:{type:L.type,p0:L.p0?L.p0.toArray():null,n:L.n?L.n.toArray():null,D:L.D,shape:L.shape,ratio:L.ratio,az:L.az,el:L.el,depth:L.depth,g:L.g,mass:L.mass,edema:L.edema,
-  swell:L.swell,E:L.E,nu:L.nu,ks:L.ks,membr:L.membr,cav:L.cav,onlyComp:!!L.onlyComp,compN:L.compN,on:!!L.on,vent:L.vent,ghost:L.ghost,esrc:L.esrc},
+  swell:L.swell,E:L.E,nu:L.nu,ks:L.ks,membr:L.membr,cav:L.cav,onlyComp:!!L.onlyComp,compN:L.compN,on:!!L.on,vent:L.vent,ghost:L.ghost,esrc:L.esrc,locked:!!L.locked,show:L.show!==false},
   layer:S.layer,sel:S.sel,tract:S.tract,mode:S.mode,opac:S.opac,hem:{...S.hem},shown:[...S.shown].sort(),tcol:S.tcol,panes:[...S.panes],panePos:{...S.panePos}};}
 function sigOf(st){return JSON.stringify(st,(k,v)=>typeof v==='number'?Math.round(v*100)/100:v);}
 function recordHistory(){if(HIST.mute)return;const st=snapState(),sg=sigOf(st);if(HIST.cur&&HIST.cur.sg===sg)return;
@@ -627,7 +627,12 @@ function wire(){
   $('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;
   $('#legBtn').onclick=()=>{const l=$('#legend');l.classList.toggle('open');$('#legBtn').classList.toggle('on',l.classList.contains('open'));};
   $$('#layerBar [data-ly]').forEach(b=>b.onclick=()=>setLayer(b.dataset.ly));
-  $('#advBtn').onclick=()=>openModal('advModal');
+  const cfgOpen=(sec)=>{const p=$('#cfgPanel');if(sec){p.classList.add('open');const d=$('#'+sec);d.open=true;d.scrollIntoView({block:'nearest'});}else p.classList.toggle('open');$('#advBtn').classList.toggle('on',p.classList.contains('open'));};
+  $('#advBtn').onclick=()=>cfgOpen();$('#cfgClose').onclick=()=>{$('#cfgPanel').classList.remove('open');$('#advBtn').classList.remove('on');};
+  $('#lsCfg').onclick=()=>cfgOpen('cfgLes');
+  const hemTog=h=>{const o=h==='L'?'R':'L';if(S.hem[h]&&!S.hem[o])return;S.hem[h]=!S.hem[h];$('#hem'+h).checked=S.hem[h];applyHem();saveHash();};
+  $('#hemBtnL').onclick=()=>hemTog('L');$('#hemBtnR').onclick=()=>hemTog('R');
+  $('#hemBtnL').textContent=U('left')[0];$('#hemBtnR').textContent=U('right')[0];
   $('#mriOn').onchange=e=>{S.mri=e.target.checked;applyClipping();};
   $('#mriOp').oninput=e=>{S.mriOp=+e.target.value;$('#mriOpV').textContent=Math.round(S.mriOp*100)+'%';sliceGroup.children.forEach(m=>m.material.opacity=S.mriOp);};
   $('#resetBtn').onclick=()=>{location.hash='lang='+lang;location.reload();};
@@ -640,7 +645,7 @@ function wire(){
 // ---------- lesion simulation (expansive lesion, biomechanical model) ----------
 const V3=THREE.Vector3;
 const LS={on:false,placing:false,type:'intra',p0:null,n:null,depth:25,D:40,shape:'round',ratio:1.6,az:90,el:0,g:1,mass:0.8,edema:10,swell:true,
-  esrc:'b15wm',cav:true,onlyComp:false,compN:10,E:1.9,nu:0.45,ks:0.5,membr:true,vent:true,ghost:false,heat:false};
+  esrc:'b15wm',locked:false,show:true,cav:true,onlyComp:false,compN:10,E:1.9,nu:0.45,ks:0.5,membr:true,vent:true,ghost:false,heat:false};
 const PRESETS={
   gbm:{type:'intra',D:40,shape:'round',ratio:1.3,axis:'normal',mass:0.8,edema:15,swell:true},
   lgg:{type:'intra',D:45,shape:'ovoid',ratio:1.6,axis:'normal',mass:0.3,edema:0,swell:false},
@@ -724,7 +729,7 @@ function updateLesionMeshes(){
   lesMat.color.set(LCOL[lesKind()]);cavMat.color.set(LCOL[lesKind()]).lerp(new THREE.Color('#ffffff'),0.45);
   lesMat.opacity=LS.cav?0.16:0.8;lesMat.depthWrite=!LS.cav;cavLines.visible=LS.cav;lesMat.needsUpdate=true;
   [[lesMesh,0],[edMesh,L.ed]].forEach(([o,e])=>{o.position.copy(L.c);o.quaternion.copy(q);o.scale.set(L.a1+e,L.a2+e,L.a3+e);});
-  lesMesh.visible=true;edMesh.visible=L.ed>0.5;
+  lesMesh.visible=LS.show;edMesh.visible=LS.show&&L.ed>0.5;
   lesionClip();
 }
 function lesionClip(){
@@ -860,7 +865,7 @@ function sampleV(p,V,o,nx,ny,nz){const i=Math.round(p[0]-o[0]),j=Math.round(p[1]
 function smoothNormal(h,vi){const d=H[h],p=d.pos0,nrm=d.g.attributes.normal.array;const x=p[3*vi],y=p[3*vi+1],z=p[3*vi+2];const n=new V3();
   for(let i=0;i<d.n;i++){const dx=p[3*i]-x,dy=p[3*i+1]-y,dz=p[3*i+2]-z;if(dx*dx+dy*dy+dz*dz<225)n.x+=nrm[3*i],n.y+=nrm[3*i+1],n.z+=nrm[3*i+2];}
   n.normalize();const out=new V3(x,y,z).sub(new V3(h==='L'?-30:30,-18,15)).normalize();if(n.dot(out)<0)n.negate();if(n.lengthSq()<0.5)n.copy(out);return n;}
-function startPlacing(){LS.placing=true;LS.wasOn=LS.on;LS.on=false;lesionDo(false);renderer.domElement.style.cursor='crosshair';updateLesionUI();}
+function startPlacing(){if(LS.locked)return;LS.placing=true;LS.wasOn=LS.on;LS.on=false;lesionDo(false);renderer.domElement.style.cursor='crosshair';updateLesionUI();}
 function placeAt(p){
   if(!p||p.tract||p.node===undefined)return;
   const d=H[p.h];LS.p0=new V3(d.pos0[3*p.v],d.pos0[3*p.v+1],d.pos0[3*p.v+2]);LS.n=smoothNormal(p.h,p.v);
@@ -890,7 +895,7 @@ function lesionCenterRef(){if(!LS.p0)return null;return LS.type==='intra'?LS.p0.
 function nudgeLesion(dx,dy,dz){const c=lesionCenterRef();if(!c)return;c.x+=dx;c.y+=dy;c.z+=dz;moveLesionTo(LS.type==='intra'?c:c.addScaledVector(LS.n,-2));}
 const dragPlane=new THREE.Plane();let dragging=false;const _dp=new V3();
 renderer.domElement.addEventListener('pointerdown',ev=>{
-  if(!LG||LS.placing)return;const RC=setRay(ev);
+  if(!LG||LS.placing||LS.locked)return;const RC=setRay(ev);
   const hit=ray.intersectObject(lesMesh,false)[0];if(!hit)return;
   dragging=true;controls.enabled=false;const dir=new V3();RC.cam.getWorldDirection(dir);dragPlane.setFromNormalAndCoplanarPoint(dir,LG.c);
   const p0=new V3();LS.dragOff=ray.ray.intersectPlane(dragPlane,p0)?LG.c.clone().sub(p0):new V3();renderer.domElement.setPointerCapture(ev.pointerId);ev.stopImmediatePropagation();},true);
@@ -901,7 +906,7 @@ renderer.domElement.addEventListener('pointermove',ev=>{
   if(ray.ray.intersectPlane(dragPlane,_dp)){const c=_dp.clone().add(LS.dragOff);moveLesionTo(LS.type==='intra'?c:c.addScaledVector(LS.n,-2));}});
 renderer.domElement.addEventListener('pointerup',ev=>{if(dragging){dragging=false;controls.enabled=!S.panes.length;downPos=null;ev.stopPropagation();lesionUpdate(true);}},true);
 window.addEventListener('keydown',e=>{
-  if(!LG||LS.placing)return;const t=e.target;if(t&&(t.tagName==='INPUT'&&t.type!=='checkbox'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'))return;
+  if(!LG||LS.placing||LS.locked)return;const t=e.target;if(t&&(t.tagName==='INPUT'&&t.type!=='checkbox'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'))return;
   const st=e.shiftKey?5:1;const m={ArrowUp:[0,st,0],ArrowDown:[0,-st,0],ArrowLeft:[-st,0,0],ArrowRight:[st,0,0],PageUp:[0,0,st],PageDown:[0,0,-st]}[e.key];
   if(!m)return;e.preventDefault();nudgeLesion(...m);});
 // --- report
@@ -934,7 +939,10 @@ function updateLesionUI(){
   const k=kappa();set('#lsKV',k<15?U('conf_low'):k<150?U('conf_med'):U('conf_high'));
   $$('.intraOnly').forEach(e=>e.style.display=LS.type==='intra'?'':'none');$$('.ovoidOnly').forEach(e=>e.style.display=LS.shape==='ovoid'?'':'none');
   $$('#lsType button').forEach(b=>b.classList.toggle('on',b.dataset.v===LS.type));$$('#lsShape button').forEach(b=>b.classList.toggle('on',b.dataset.v===LS.shape));
-  const pb=$('#lsPlace');if(pb){pb.textContent=LS.placing?U('ls_placing'):U('ls_place');pb.classList.toggle('on',LS.placing);}
+  const pb=$('#lsPlace');if(pb){pb.classList.toggle('on',LS.placing);pb.disabled=!!LS.locked;}
+  const lk=$('#lsLock');if(lk){lk.classList.toggle('on',!!LS.locked);lk.innerHTML=LS.locked?'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';lk.disabled=!LS.on;}
+  const ey=$('#lsEye');if(ey){ey.classList.toggle('on',LS.show!==false);ey.disabled=!LS.on;}const cx=$('#lsClear');if(cx)cx.disabled=!LS.on&&!LS.placing;
+  const st=$('#lsStatus');if(st)st.textContent=LS.placing?U('ls_placing'):LS.on?(U(LS.type==='intra'?'ls_intra':'ls_extra')+' · Ø '+Math.round(LS.D)+' mm'+(LS.shape==='ovoid'?' · '+U('ls_ovoid'):'')+(LS.locked?' · '+U('ls_locked'):'')):U('ls_none');
 }
 function syncLesionInputs(){
   $('#lsD').value=LS.D;$('#lsRatio').value=LS.ratio;$('#lsAz').value=LS.az;$('#lsEl').value=LS.el;$('#lsDepth').value=LS.depth;
@@ -945,7 +953,9 @@ function wireLesion(){
   $$('#lsType button').forEach(b=>b.onclick=()=>{LS.type=b.dataset.v;if(LS.type==='extra')LS.mass=1;syncLesionInputs();lesionUpdate(true);});
   $$('#lsShape button').forEach(b=>b.onclick=()=>{LS.shape=b.dataset.v;if(LS.shape==='ovoid'&&LS.n&&LS.az===90&&LS.el===0)anglesFromVec(LS.n);syncLesionInputs();lesionUpdate(true);});
   $('#lsPlace').onclick=()=>{if(LS.placing){LS.placing=false;LS.on=!!LS.p0&&LS.wasOn;renderer.domElement.style.cursor='grab';lesionUpdate(true);}else startPlacing();};
-  $('#lsClear').onclick=clearLesion;
+  $('#lsClear').onclick=()=>{if(LS.placing){$('#lsPlace').click();return;}LS.locked=false;clearLesion();};
+  $('#lsLock').onclick=()=>{LS.locked=!LS.locked;if(LS.locked)renderer.domElement.style.cursor='grab';updateLesionUI();saveHash();};
+  $('#lsEye').onclick=()=>{LS.show=!LS.show;updateLesionMeshes();updateLesionUI();saveHash();};
   const rng=(id,key,f)=>{const el=$(id);el.addEventListener('input',()=>{LS[key]=+el.value;if(f)f();updateLesionUI();if(LS.on)lesionUpdate(false);});el.addEventListener('change',()=>{if(LS.on)lesionUpdate(true);});};
   rng('#lsD','D');rng('#lsRatio','ratio');rng('#lsAz','az',()=>ensurePane('z'));rng('#lsEl','el',()=>ensurePane('x'));rng('#lsDepth','depth');rng('#lsMass','mass');rng('#lsEdema','edema');
   rng('#lsE','E',()=>{LS.esrc='custom';$('#lsEsrc').value='custom';});rng('#lsNu','nu');rng('#lsK','ks');
@@ -961,11 +971,11 @@ function wireLesion(){
   syncLesionInputs();
 }
 function lesionHash(){if(!LS.on||!LS.p0)return null;const f=v=>+v.toFixed(2);
-  return [LS.type,f(LS.p0.x),f(LS.p0.y),f(LS.p0.z),f(LS.n.x),f(LS.n.y),f(LS.n.z),LS.D,LS.shape,LS.ratio,LS.az+':'+LS.el,LS.depth,LS.g,LS.mass,LS.edema,LS.swell?1:0,LS.E,LS.nu,LS.ks,'v2',LS.membr?1:0,LS.cav?1:0,LS.onlyComp?1:0].join('|');}
+  return [LS.type,f(LS.p0.x),f(LS.p0.y),f(LS.p0.z),f(LS.n.x),f(LS.n.y),f(LS.n.z),LS.D,LS.shape,LS.ratio,LS.az+':'+LS.el,LS.depth,LS.g,LS.mass,LS.edema,LS.swell?1:0,LS.E,LS.nu,LS.ks,'v2',LS.membr?1:0,LS.cav?1:0,LS.onlyComp?1:0,LS.locked?1:0,LS.show===false?0:1].join('|');}
 function lesionFromHash(s){const a=s.split('|');if(a.length<20)return;
   LS.type=a[0];LS.p0=new V3(+a[1],+a[2],+a[3]);LS.n=new V3(+a[4],+a[5],+a[6]);LS.D=+a[7];LS.shape=a[8];LS.ratio=+a[9];
   const ae=String(a[10]).split(':');if(ae.length===2){LS.az=+ae[0];LS.el=+ae[1];}LS.depth=+a[11];LS.g=+a[12];LS.mass=+a[13];
-  LS.edema=+a[14];LS.swell=a[15]==='1';LS.E=+a[16];LS.nu=+a[17];LS.ks=+a[18];LS.membr=a[20]!=='0';if(a.length>21)LS.cav=a[21]!=='0';if(a.length>22)LS.onlyComp=a[22]==='1';LS.esrc='custom';LS.on=true;LS.vent=true;}
+  LS.edema=+a[14];LS.swell=a[15]==='1';LS.E=+a[16];LS.nu=+a[17];LS.ks=+a[18];LS.membr=a[20]!=='0';if(a.length>21)LS.cav=a[21]!=='0';if(a.length>22)LS.onlyComp=a[22]==='1';if(a.length>23)LS.locked=a[23]==='1';if(a.length>24)LS.show=a[24]!=='0';LS.esrc='custom';LS.on=true;LS.vent=true;}
 
 // ---------- orientation gizmo (replaces the view buttons) ----------
 const GZ=$('#gizmo'),gctx=GZ.getContext('2d');let gzHit=[];
