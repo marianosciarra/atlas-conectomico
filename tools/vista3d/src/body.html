@@ -47,8 +47,8 @@
         <h3 data-u="sec_parcels">Parcelas</h3>
         <div class="body">
           <div class="row"><div class="seg" id="modeSeg">
-            <button data-v="nodes" class="on" data-u="mode_nodes">Nodos</button>
-            <button data-v="lobes" data-u="mode_lobes">Lóbulos</button>
+            <button data-v="nodes" data-u="mode_nodes">Nodos</button>
+            <button data-v="lobes" class="on" data-u="mode_lobes">Lóbulos</button>
             <button data-v="glasser" data-u="mode_glasser">HCP-MMP</button>
           </div></div>
           <details class="dd"><summary data-u="nodes_list">Lista de nodos (64)</summary>
@@ -86,7 +86,7 @@
       <div id="labels"></div>
       <div id="hint" data-u="hint">Pasá el cursor sobre la corteza · clic para seleccionar un nodo · arrastrá para rotar</div>
       <div id="tip"></div>
-      <div id="legend"></div>
+      <div id="legWrap"><div id="legend"></div><button class="btn2" id="legBtn" data-u="legend_btn">Referencias</button></div>
       <div id="viewBar">
         <button data-pv="3d" class="on">3D</button><button data-pv="z" data-u="cut_axi">Axial</button><button data-pv="y" data-u="cut_cor">Coronal</button><button data-pv="x" data-u="cut_sag">Sagital</button>
         <button id="pvCenter" class="pvc" data-ut="pv_center" title="Centrar en la lesión" style="display:none"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>

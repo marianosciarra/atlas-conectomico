@@ -50,7 +50,7 @@ const GCOL=M.glasser.map(g=>new THREE.Color(g[1]/255,g[2]/255,g[3]/255));
 const GRAY=new THREE.Color('#8a8f98'), SELC=new THREE.Color('#ff4d3d'), WHITE=new THREE.Color('#ffffff');
 
 // ---------- state ----------
-const S={sel:null,tract:null,mode:'nodes',hem:{L:true,R:true},sep:0,opac:1,connAnat:true,connFunc:false,labels:true,autoTr:true,filtAll:false,tcol:'tract',tOpac:0.85,
+const S={sel:null,tract:null,mode:'lobes',hem:{L:true,R:true},sep:0,opac:1,connAnat:true,connFunc:false,labels:true,autoTr:true,filtAll:false,tcol:'tract',tOpac:0.85,
  shown:new Set(),auto:new Set(),opacTouched:false,opacAuto:false,layer:'cortex',panes:[],panePos:{x:-35,y:-15,z:15},cuts:{x:{on:false,pos:-30,flip:false},y:{on:false,pos:-10,flip:false},z:{on:false,pos:20,flip:false}},mri:true,mriOp:0.92,wedge:false,clipTr:false,paint:'v23',hover:null};
 
 // ---------- three setup ----------
@@ -207,14 +207,11 @@ function buildArcs(){
     sets.forEach(([map,isF])=>map.forEach((trs,o)=>{
       if(isF&&ci.anat.has(o))return;
       const b=centroid(o);if(!b)return;labelItems.push({id:o,p:b});
-      const mid=a.clone().add(b).multiplyScalar(0.5);const inter=hemiOf(o)!==hemiOf(S.sel);
-      const ctr=inter?new THREE.Vector3(0,-18,-25):new THREE.Vector3(hemiOf(o)==='L'?-28:28,-18,10);
-      const out=mid.clone().sub(ctr).normalize();const dist=a.distanceTo(b);mid.add(out.multiplyScalar(10+dist*0.35));
-      const curve=new THREE.QuadraticBezierCurve3(a,mid,b);
+      const curve=arcCurve(a,b);
       const col=isF?new THREE.Color('#9aa0a6'):new THREE.Color(BCOL[(TRACT_MAP[trs[0]]||[])[0]]||(trs[0]==='Fibras en U'?'#ffd180':'#e8eaed'));
       if(S.connAnat||isF){
-        if(isF){const g=new THREE.BufferGeometry().setFromPoints(curve.getPoints(40));const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:col,dashSize:2.5,gapSize:2,transparent:true,opacity:0.8}));l.computeLineDistances();arcGroup.add(l);}
-        else{const g=new THREE.TubeGeometry(curve,40,0.55,6,false);arcGroup.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:col})));}
+        if(isF){const g=new THREE.BufferGeometry().setFromPoints(curve.getPoints(80));const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:col,dashSize:2.5,gapSize:2,transparent:true,opacity:0.8}));l.computeLineDistances();arcGroup.add(l);}
+        else{const g=new THREE.TubeGeometry(curve,80,0.55,6,false);arcGroup.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:col})));}
       }
       const sp=new THREE.Mesh(sph,new THREE.MeshBasicMaterial({color:isF?0x9aa0a6:nodeCol[NIDX[baseOf(o)]]}));sp.position.copy(b);arcGroup.add(sp);
     }));
@@ -236,6 +233,40 @@ function placeLabels(){
     it.el.style.display='block';it._x=(pv.x+1)/2*r.width;it._y=(1-pv.y)/2*r.height;});
   const vis=labelItems.filter(it=>it.el&&it.el.style.display!=='none').sort((a,b)=>a._y-b._y);const placed=[];
   vis.forEach(it=>{let y=it._y;for(const q of placed){if(Math.abs(q.x-it._x)<170&&Math.abs(q.y-y)<19)y=q.y+19;}placed.push({x:it._x,y});it.el.style.left=it._x+'px';it.el.style.top=y+'px';});
+}
+
+// ---------- arcs routed over the brain envelope (never through the cortex) ----------
+const ENV={c:new THREE.Vector3(0,-18,12),NA:72,NE:36,tab:null};
+function buildEnvelope(){const {NA,NE}=ENV,t=new Float32Array(NA*NE),c=ENV.c;
+  for(const h of ['L','R']){const d=H[h];if(!d)continue;const p=d.pos0;
+    for(let i=0;i<d.n;i++){const x=p[3*i]-c.x,y=p[3*i+1]-c.y,z=p[3*i+2]-c.z,r=Math.sqrt(x*x+y*y+z*z);
+      let ia=Math.floor((Math.atan2(y,x)/(2*Math.PI)+1)*NA)%NA,ie=Math.min(NE-1,Math.max(0,Math.floor((Math.asin(z/r)+Math.PI/2)/Math.PI*NE)));
+      if(r>t[ie*NA+ia])t[ie*NA+ia]=r;}}
+  let s=new Float32Array(NA*NE); // dilate (max over neighbours) to close gaps, then blur
+  for(let ie=0;ie<NE;ie++)for(let ia=0;ia<NA;ia++){let m=0;for(let de=-2;de<=2;de++)for(let da=-2;da<=2;da++){const e=ie+de;if(e<0||e>=NE)continue;m=Math.max(m,t[e*NA+(ia+da+NA)%NA]);}s[ie*NA+ia]=m;}
+  for(let pass=0;pass<3;pass++){const o=new Float32Array(NA*NE);for(let ie=0;ie<NE;ie++)for(let ia=0;ia<NA;ia++){let sum=0,n=0;for(let de=-1;de<=1;de++)for(let da=-1;da<=1;da++){const e=ie+de;if(e<0||e>=NE)continue;sum+=s[e*NA+(ia+da+NA)%NA];n++;}o[ie*NA+ia]=Math.max(s[ie*NA+ia]*0.85,sum/n);}s=o;}
+  ENV.tab=s;}
+function envR(dir){const {NA,NE}=ENV,T=ENV.tab;let fa=(Math.atan2(dir.y,dir.x)/(2*Math.PI)+1)*NA-0.5,fe=(Math.asin(Math.max(-1,Math.min(1,dir.z)))+Math.PI/2)/Math.PI*NE-0.5;
+  fe=Math.max(0,Math.min(NE-1.001,fe));const a0=Math.floor(fa),e0=Math.floor(fe),ta=fa-a0,te=fe-e0;const g=(e,a)=>T[e*NA+((a%NA)+NA)%NA];
+  return (g(e0,a0)*(1-ta)+g(e0,a0+1)*ta)*(1-te)+(g(e0+1,a0)*(1-ta)+g(e0+1,a0+1)*ta)*te;}
+function slerpDir(u,v,t){const ang=u.angleTo(v);if(ang<1e-4)return u.clone();const sa=Math.sin((1-t)*ang)/Math.sin(ang),sb=Math.sin(t*ang)/Math.sin(ang);return u.clone().multiplyScalar(sa).add(v.clone().multiplyScalar(sb)).normalize();}
+function arcCurve(a,b){
+  if(!ENV.tab)buildEnvelope();const c=ENV.c;
+  const va=a.clone().sub(c),vb=b.clone().sub(c),ra=va.length(),rb=vb.length();const da=va.clone().normalize(),db=vb.clone().normalize();
+  const inter=Math.sign(a.x)!==Math.sign(b.x)&&Math.abs(a.x-b.x)>8;
+  // interhemispheric arcs go over the vertex, not around the front or underneath
+  let mid=null;if(inter){mid=da.clone().add(db);mid.x=0;mid.z=Math.max(mid.z,0);mid.normalize().multiplyScalar(0.35).add(new THREE.Vector3(0,0,1)).normalize();}
+  const ang=inter?da.angleTo(mid)+mid.angleTo(db):da.angleTo(db);
+  const N=64,margin=8,bump=8+20*Math.min(1,ang/1.6),dirs=[],raw=[];
+  for(let i=0;i<=N;i++){const t=i/N;let dir;
+    if(inter){const t1=da.angleTo(mid)/ang;dir=t<=t1?slerpDir(da,mid,t1>0?t/t1:1):slerpDir(mid,db,(t-t1)/(1-t1||1));}else dir=slerpDir(da,db,t);
+    dirs.push(dir);raw.push(envR(dir)+margin);}
+  // keep clearance: running max then running mean along the path
+  const mx=raw.map((v,i)=>{let m=v;for(let k=-4;k<=4;k++){const j=i+k;if(j>=0&&j<=N)m=Math.max(m,raw[j]);}return m;});
+  const sm=mx.map((v,i)=>{let s2=0,n=0;for(let k=-4;k<=4;k++){const j=i+k;if(j>=0&&j<=N){s2+=mx[j];n++;}}return Math.max(v*0.97,s2/n);});
+  const pts=dirs.map((dir,i)=>{const t=i/N,rEnd=ra+(rb-ra)*t,rOut=Math.max(sm[i]+bump*Math.sin(Math.PI*t),rEnd);
+    const w=Math.min(1,Math.min(t,1-t)/0.12),ws=w*w*(3-2*w);return c.clone().add(dir.clone().multiplyScalar(rEnd+(rOut-rEnd)*ws));});
+  return new THREE.CatmullRomCurve3(pts,false,'centripetal');
 }
 
 // ---------- clipping + MRI slices ----------
@@ -441,7 +472,7 @@ function applyOpac(){const o=S.opac;for(const h of ['L','R']){if(!H[h])continue;
 let hashT=null;
 function saveHash(){clearTimeout(hashT);hashT=setTimeout(()=>{
   const q=new URLSearchParams();q.set('lang',lang);if(S.sel)q.set('node',S.sel);if(S.tract)q.set('tract',S.tract);if(S.shown.size)q.set('tracts',[...S.shown].join(','));
-  if(S.mode!=='nodes')q.set('mode',S.mode);if(S.layer!=='cortex')q.set('layer',S.layer);if(S.panes.length){q.set('panes',S.panes.join(''));q.set('pp',['x','y','z'].map(a=>S.panePos[a]).join(','));}
+  if(S.mode!=='lobes')q.set('mode',S.mode);if(S.layer!=='cortex')q.set('layer',S.layer);if(S.panes.length){q.set('panes',S.panes.join(''));q.set('pp',['x','y','z'].map(a=>S.panePos[a]).join(','));}
   if(S.wedge)q.set('wedge','1');if(S.sep)q.set('sep',S.sep);if(S.opac<1)q.set('op',S.opac);if(!S.hem.L)q.set('hideL','1');if(!S.hem.R)q.set('hideR','1');
   const lh=lesionHash();if(lh)q.set('les',lh);if(S.tcol!=='tract')q.set('tcol',S.tcol);
   const c=camera.position;q.set('cam',[c.x,c.y,c.z].map(v=>v.toFixed(0)).join(','));
@@ -518,7 +549,7 @@ function ensurePane(ax){if(S.panes.includes(ax))return;S.panes=S.panes.length?PO
 function applyPanes(){
   const pm=S.panes.length>0;controls.enabled=!pm;
   $$('#viewBar [data-pv]').forEach(b=>b.classList.toggle('on',b.dataset.pv==='3d'?!pm:S.panes.includes(b.dataset.pv)));
-  $('#labels').style.display=pm?'none':'';$('#gizmo').style.display=pm?'none':'';$('#legend').style.display=pm?'none':'';$('#layerBar').style.display=pm?'none':'';$('#pvCenter').style.display=pm?'':'none';
+  $('#labels').style.display=pm?'none':'';$('#gizmo').style.display=pm?'none':'';$('#legWrap').style.display=pm?'none':'';$('#layerBar').style.display=pm?'none':'';$('#pvCenter').style.display=pm?'':'none';
   if(pm){tip.style.display='none';}
   applyClipping();renderPaneOv();saveHash();}
 let paneT=null;
@@ -594,6 +625,7 @@ function wire(){
   $$('#viewBar [data-pv]').forEach(b=>b.onclick=()=>togglePane(b.dataset.pv));
   $('#pvCenter').onclick=()=>{PANE.follow=true;centerPanes();applyClipping();renderPaneOv();saveHash();};
   $('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;
+  $('#legBtn').onclick=()=>{const l=$('#legend');l.classList.toggle('open');$('#legBtn').classList.toggle('on',l.classList.contains('open'));};
   $$('#layerBar [data-ly]').forEach(b=>b.onclick=()=>setLayer(b.dataset.ly));
   $('#advBtn').onclick=()=>openModal('advModal');
   $('#mriOn').onchange=e=>{S.mri=e.target.checked;applyClipping();};
