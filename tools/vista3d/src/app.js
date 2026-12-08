@@ -164,7 +164,8 @@ function tractColorArr(t){
   const segs=[];const cols=[];const base=new THREE.Color(BCOL[t.b]||'#ffffff');
   const code=nodeCode(), filt=code!==null&&(t.b==='CC'||S.filtAll);
   const PP=(LG&&TPd)?TPd:TP, les=!!(LG&&TPd);
-  for(let s=t.s0;s<t.s0+t.ns;s++){if(filt&&TENDS[2*s]!==code&&TENDS[2*s+1]!==code)continue;for(let k=TOFF[s];k<TOFF[s+1]-1;k++){
+  const cmp=!!(LG&&LS.onlyComp&&COMPF);
+  for(let s=t.s0;s<t.s0+t.ns;s++){if(filt&&TENDS[2*s]!==code&&TENDS[2*s+1]!==code)continue;if(cmp&&!COMPF[s])continue;for(let k=TOFF[s];k<TOFF[s+1]-1;k++){
     const x0=PP[3*k],y0=PP[3*k+1],z0=PP[3*k+2],x1=PP[3*k+3],y1=PP[3*k+4],z1=PP[3*k+5];segs.push(x0,y0,z0,x1,y1,z1);
     let c=base;if(S.tcol==='dir'){const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),dz=Math.abs(z1-z0),L=Math.hypot(dx,dy,dz)||1;c=tmp.setRGB(dx/L,dy/L,dz/L);}
     else if(les&&S.tcol==='disp'){const v=Math.min(1,(TDISP[k]+TDISP[k+1])/2/12);c=tmp.setHSL((1-v)*0.66,0.9,0.52);}
@@ -196,7 +197,8 @@ function centroid(id){const h=hemiOf(id),c=M[h+'_centroids'][baseOf(id)];if(!c)r
 let labelItems=[];
 function clearArcs(){while(arcGroup.children.length){const o=arcGroup.children.pop();o.geometry&&o.geometry.dispose();}}
 function buildArcs(){
-  clearArcs();labelItems=[];if(!S.sel&&!S.tract)return;
+  clearArcs();labelItems=[];
+  if(!S.sel&&!S.tract){if(LG&&LS.onlyComp&&COMP){COMP.slice(0,Math.min(6,LS.compN||6)).forEach(c=>{if(c.pt)labelItems.push({text:BN(c.b)+(c.h==='C'?'':' '+U(c.h==='L'?'left':'right')[0])+' · '+Math.round(100*c.maxS)+'%',p:c.pt,h:c.h,tract:true});});}renderLabels();return;}
   if(S.sel){
     const a=centroid(S.sel);if(!a)return;labelItems.push({id:S.sel,p:a,sel:true});
     const ci=connectedInfo();const sets=[[ci.anat,false]];if(S.connFunc)sets.push([ci.func,true]);
@@ -224,13 +226,16 @@ function buildArcs(){
 const lblBox=$('#labels');
 function renderLabels(){
   lblBox.innerHTML='';if(!S.labels)return;
-  labelItems.forEach(it=>{if(!S.hem[hemiOf(it.id)])return;const d=document.createElement('div');d.className='lbl'+(it.sel?' sel':'');d.textContent=T(P[NIDX[baseOf(it.id)]].name)+' '+(hemiOf(it.id)==='L'?U('left')[0]:U('right')[0]);it.el=d;lblBox.appendChild(d);});
+  labelItems.forEach(it=>{if(it.text){if(it.h!=='C'&&!S.hem[it.h])return;const d=document.createElement('div');d.className='lbl tr';d.textContent=it.text;it.el=d;lblBox.appendChild(d);return;}
+    if(!S.hem[hemiOf(it.id)])return;const d=document.createElement('div');d.className='lbl'+(it.sel?' sel':'');d.textContent=T(P[NIDX[baseOf(it.id)]].name)+' '+(hemiOf(it.id)==='L'?U('left')[0]:U('right')[0]);it.el=d;lblBox.appendChild(d);});
 }
 const pv=new THREE.Vector3();
 function placeLabels(){
   if(!S.labels)return;const r=stage.getBoundingClientRect();
   labelItems.forEach(it=>{if(!it.el)return;pv.copy(it.p).project(camera);if(pv.z>1){it.el.style.display='none';return;}
-    it.el.style.display='block';it.el.style.left=((pv.x+1)/2*r.width)+'px';it.el.style.top=((1-pv.y)/2*r.height)+'px';});
+    it.el.style.display='block';it._x=(pv.x+1)/2*r.width;it._y=(1-pv.y)/2*r.height;});
+  const vis=labelItems.filter(it=>it.el&&it.el.style.display!=='none').sort((a,b)=>a._y-b._y);const placed=[];
+  vis.forEach(it=>{let y=it._y;for(const q of placed){if(Math.abs(q.x-it._x)<170&&Math.abs(q.y-y)<19)y=q.y+19;}placed.push({x:it._x,y});it.el.style.left=it._x+'px';it.el.style.top=y+'px';});
 }
 
 // ---------- clipping + MRI slices ----------
@@ -530,7 +535,7 @@ function wire(){
 // ---------- lesion simulation (expansive lesion, biomechanical model) ----------
 const V3=THREE.Vector3;
 const LS={on:false,placing:false,type:'intra',p0:null,n:null,depth:25,D:40,shape:'round',ratio:1.6,az:90,el:0,g:1,mass:0.8,edema:10,swell:true,
-  esrc:'b15wm',E:1.9,nu:0.45,ks:0.5,membr:true,vent:true,ghost:false,heat:false};
+  esrc:'b15wm',cav:true,onlyComp:false,compN:10,E:1.9,nu:0.45,ks:0.5,membr:true,vent:true,ghost:false,heat:false};
 const PRESETS={
   gbm:{type:'intra',D:40,shape:'round',ratio:1.3,axis:'normal',mass:0.8,edema:15,swell:true},
   lgg:{type:'intra',D:45,shape:'ovoid',ratio:1.6,axis:'normal',mass:0.3,edema:0,swell:false},
@@ -602,14 +607,17 @@ function deformInv(x,y,z,out){let px=x,py=y,pz=z;for(let it=0;it<5;it++){deformP
 
 // --- meshes: lesion, edema, ventricles
 const lesGeo=new THREE.SphereGeometry(1,56,36);
-const lesMat=new THREE.MeshPhongMaterial({color:0xe2574c,transparent:true,opacity:0.8,shininess:40,clippingPlanes:[],side:THREE.FrontSide});
+const lesMat=new THREE.MeshPhongMaterial({color:0xe2574c,transparent:true,opacity:0.8,shininess:60,specular:0x666666,clippingPlanes:[],side:THREE.FrontSide});
+const cavMat=new THREE.LineBasicMaterial({color:0xffb3a8,transparent:true,opacity:0.28,depthWrite:false,clippingPlanes:[]});
 const edMat=new THREE.MeshLambertMaterial({color:0x4dd0e1,transparent:true,opacity:0.16,depthWrite:false,clippingPlanes:[],side:THREE.DoubleSide});
-const lesMesh=new THREE.Mesh(lesGeo,lesMat),edMesh=new THREE.Mesh(lesGeo,edMat);lesMesh.renderOrder=3;edMesh.renderOrder=4;lesMesh.visible=edMesh.visible=false;scene.add(lesMesh);scene.add(edMesh);
+const lesMesh=new THREE.Mesh(lesGeo,lesMat),edMesh=new THREE.Mesh(lesGeo,edMat);
+const cavLines=new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.SphereGeometry(1,28,18)),cavMat);cavLines.renderOrder=5;lesMesh.add(cavLines);lesMesh.renderOrder=3;edMesh.renderOrder=4;lesMesh.visible=edMesh.visible=false;scene.add(lesMesh);scene.add(edMesh);
 const halfPlane=new THREE.Plane();
 function updateLesionMeshes(){
   if(!LG){lesMesh.visible=edMesh.visible=false;return;}
   const L=LG,m=new THREE.Matrix4().makeBasis(L.e1,L.e2,L.e3),q=new THREE.Quaternion().setFromRotationMatrix(m);
-  lesMat.color.set(LCOL[lesKind()]);
+  lesMat.color.set(LCOL[lesKind()]);cavMat.color.set(LCOL[lesKind()]).lerp(new THREE.Color('#ffffff'),0.45);
+  lesMat.opacity=LS.cav?0.16:0.8;lesMat.depthWrite=!LS.cav;cavLines.visible=LS.cav;lesMat.needsUpdate=true;
   [[lesMesh,0],[edMesh,L.ed]].forEach(([o,e])=>{o.position.copy(L.c);o.quaternion.copy(q);o.scale.set(L.a1+e,L.a2+e,L.a3+e);});
   lesMesh.visible=true;edMesh.visible=L.ed>0.5;
   lesionClip();
@@ -617,7 +625,7 @@ function updateLesionMeshes(){
 function lesionClip(){
   const pls=activePlanes().map(a=>a[1]);let extra=[];
   if(LG&&LS.type==='extra'){halfPlane.normal.copy(LG.n).negate();halfPlane.constant=LG.n.dot(LG.c)+LG.bOut;extra=[halfPlane];}
-  lesMat.clippingPlanes=pls.concat(extra);edMat.clippingPlanes=pls.concat(extra);lesMat.clipIntersection=false;edMat.clipIntersection=false;
+  lesMat.clippingPlanes=pls.concat(extra);cavMat.clippingPlanes=pls.concat(extra);cavMat.needsUpdate=true;edMat.clippingPlanes=pls.concat(extra);lesMat.clipIntersection=false;edMat.clipIntersection=false;
   if(S.wedge&&pls.length){lesMat.clippingPlanes=extra;edMat.clippingPlanes=extra;} // wedge: keep the lesion whole
   lesMat.needsUpdate=edMat.needsUpdate=true;
   if(VENT.mat){VENT.mat.clippingPlanes=pls;VENT.mat.clipIntersection=S.wedge;VENT.mat.needsUpdate=true;}
@@ -648,9 +656,10 @@ function lesionDo(full){
   lesionGeom();deformAll();updateLesionMeshes();
   if(LG){S.sep=0;$('#sep').value=0;groups.L.position.x=groups.R.position.x=0;}
   $('#sep').disabled=!!LG;
+  COMP=LG?computeComp():null;if(LS.onlyComp&&LG)applyCompVisibility();
   refreshTractColors();refreshGhosts();recolor();buildArcs();
   if(full){applyClipping();IMPACT=LG?computeImpact():null;
-    if(LG&&LS.autoShow){LS.autoShow=false;if(S.shown.size===0){IMPACT.tracts.slice(0,6).forEach(t=>{setTractVisible(t.id,true);S.auto.add(t.id);});refreshTractColors();refreshGhosts();renderTractList();}}
+    if(LG&&LS.autoShow){LS.autoShow=false;if(S.shown.size===0&&!LS.onlyComp){IMPACT.tracts.slice(0,6).forEach(t=>{setTractVisible(t.id,true);S.auto.add(t.id);});refreshTractColors();refreshGhosts();renderTractList();}}
     renderInfo();saveHash();}
   updateLesionUI();
 }
@@ -662,6 +671,37 @@ function refreshGhosts(){
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(segs),3));
       o=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x9aa0a6,transparent:true,opacity:0.22,depthWrite:false}));o.renderOrder=1;scene.add(o);ghostObj[id]=o;}
     o.visible=true;});
+}
+
+// --- tracts crossing the tumor's vicinity (lesion + edema, min 5 mm)
+let COMP=null,COMPF=null;
+function computeComp(){
+  const L=LG;if(!L||!TPd)return null;const m=Math.max(L.ed,5);if(!COMPF||COMPF.length!==TOFF.length-1)COMPF=new Uint8Array(TOFF.length-1);COMPF.fill(0);
+  const out=[];
+  TR.forEach(t=>{let n=0,maxS=0,pt=null;
+    for(let s=t.s0;s<t.s0+t.ns;s++){let hit=false;
+      for(let k=TOFF[s];k<TOFF[s+1];k++){const x=TPd[3*k],y=TPd[3*k+1],z=TPd[3*k+2];
+        const inZ=scaledRho(x,y,z,m)<1&&brainSide(x,y,z);const fp=footprint(TP[3*k],TP[3*k+1],TP[3*k+2]);
+        if(inZ||fp)hit=true;
+        if(inZ&&!fp&&k<TOFF[s+1]-1&&!footprint(TP[3*k+3],TP[3*k+4],TP[3*k+5])){const l0=Math.hypot(TP[3*k+3]-TP[3*k],TP[3*k+4]-TP[3*k+1],TP[3*k+5]-TP[3*k+2]);
+          if(l0>0.3){const st=Math.hypot(TPd[3*k+3]-x,TPd[3*k+4]-y,TPd[3*k+5]-z)/l0-1;if(st>maxS){maxS=st;pt=new V3(x,y,z);}}}}
+      if(hit){COMPF[s]=1;n++;}}
+    if(n>0){if(!pt){for(let s=t.s0;s<t.s0+t.ns&&!pt;s++)if(COMPF[s]){const k=TOFF[s]+((TOFF[s+1]-TOFF[s])>>1);pt=new V3(TPd[3*k],TPd[3*k+1],TPd[3*k+2]);}}
+      out.push({id:t.id,b:t.b,h:t.h,n,frac:n/(t.ns||1),maxS,pt});}});
+  out.sort((a,b)=>(b.maxS-a.maxS)||(b.frac-a.frac));
+  return out;
+}
+function applyCompVisibility(){
+  const N=LS.compN||1e9;const ids=new Set((COMP||[]).slice(0,N).map(c=>c.id));
+  [...S.shown].forEach(id=>{if(!ids.has(id))setTractVisible(id,false);});
+  ids.forEach(id=>{if(!S.shown.has(id))setTractVisible(id,true);});
+  renderTractList();
+}
+function setOnlyComp(on){
+  LS.onlyComp=on;$('#lsComp').checked=on;
+  if(on){LS.prevShown=new Set(S.shown);S.auto.clear();}
+  else{[...S.shown].forEach(id=>setTractVisible(id,false));(LS.prevShown||new Set()).forEach(id=>setTractVisible(id,true));renderTractList();}
+  lesionUpdate(true);
 }
 
 // --- impact on tracts, nodes, ventricles
@@ -724,7 +764,7 @@ function placeAt(p){
   if(!S.opacTouched&&S.opac>=0.99){S.opacAuto=true;setOpac(0.5);}
   lesionUpdate(true);
 }
-function clearLesion(){LS.on=false;LS.placing=false;LS.p0=null;hideAuto();IMPACT=null;lesionDo(true);}
+function clearLesion(){if(LS.onlyComp){LS.onlyComp=false;$('#lsComp').checked=false;[...S.shown].forEach(id=>setTractVisible(id,false));(LS.prevShown||new Set()).forEach(id=>setTractVisible(id,true));}LS.on=false;LS.placing=false;LS.p0=null;hideAuto();IMPACT=null;lesionDo(true);}
 function lesKind(){return LS.type==='extra'?'meningioma':(LS.mass<0.6?'lgg':'gbm');}
 function axisFromAngles(){const az=LS.az*Math.PI/180,el=LS.el*Math.PI/180;return new V3(Math.cos(el)*Math.cos(az),Math.cos(el)*Math.sin(az),Math.sin(el));}
 function anglesFromVec(v){let az=Math.atan2(v.y,v.x)*180/Math.PI,el=Math.asin(Math.max(-1,Math.min(1,v.z)))*180/Math.PI;
@@ -774,8 +814,9 @@ function lesionReportHTML(full){
   html+=`<h4>${esc(U('r_nodes'))}</h4>`;
   html+=R.nodes.length?R.nodes.map(s=>{const p=P[NIDX[baseOf(s.id)]],h=hemiOf(s.id);const fl=s.inL?U(LS.type==='extra'?'r_compressed':'r_inlesion'):s.inE?U('r_inedema'):U('r_displ')+' '+s.maxD.toFixed(1)+' mm';
     return `<div class="conn" data-node="${s.id}" style="display:block"><b>${esc(nodeName(s.id))}</b> <span class="small">· ${esc(fl)}${s.inL||s.inE?' · '+s.maxD.toFixed(1)+' mm':''}</span><br><span class="small">${esc(T(h==='L'?p.fxHI:p.fxHD))}${p.des?' — DES: '+esc(T(p.des)):''}</span></div>`;}).join(''):`<span class="small">${esc(U('r_none'))}</span>`;
-  html+=`<h4>${esc(U('r_tracts'))}</h4>`;
-  html+=R.tracts.slice(0,14).map(t=>`<div class="conn" data-tract="${t.id}"><span class="sw" style="background:${BCOL[t.b]}"></span>${esc(BN(t.b))} ${t.h==='C'?'':(t.h==='L'?U('left')[0]:U('right')[0])} ${patBadge(t.pat)}<span class="tr">${t.maxD.toFixed(1)} mm · ${(100*t.maxS).toFixed(0)} %<br>${(100*(t.fL+t.fE+t.fD)).toFixed(0)} % ${esc(U('r_fibers'))}</span></div>`).join('')||`<span class="small">${esc(U('r_none'))}</span>`;
+  html+=`<h4>${esc(U('r_comp_title'))}</h4><div class="small" style="margin-bottom:4px">${esc(U('r_zone_note'))}</div>`;
+  const patOf=id=>{const t=R.tracts.find(x=>x.id===id);return t?t.pat:'ok';};
+  html+=(COMP||[]).slice(0,16).map(c=>`<div class="conn" data-tract="${c.id}"><span class="sw" style="background:${BCOL[c.b]}"></span>${esc(BN(c.b))} ${c.h==='C'?'':(c.h==='L'?U('left')[0]:U('right')[0])} ${patBadge(patOf(c.id))}<span class="tr"><b>${Math.round(100*c.maxS)} %</b> ${esc(U('r_stretch'))}<br>${Math.round(100*c.frac)} % ${esc(U('r_crossing'))}</span></div>`).join('')||`<span class="small">${esc(U('r_none'))}</span>`;
   html+=`<div class="note">${esc(U('r_stiff_'+(lesKind()==='meningioma'?'meningioma':'gbm')))}</div>`;
   html+=`<div class="note">${esc(U('r_strain_note'))}</div><div class="note">${esc(U('r_model'))}</div>`;
   return html;
@@ -794,7 +835,7 @@ function updateLesionUI(){
 function syncLesionInputs(){
   $('#lsD').value=LS.D;$('#lsRatio').value=LS.ratio;$('#lsAz').value=LS.az;$('#lsEl').value=LS.el;$('#lsDepth').value=LS.depth;$('#lsG').value=LS.g;
   $('#lsMass').value=LS.mass;$('#lsEdema').value=LS.edema;$('#lsSwell').checked=LS.swell;$('#lsEsrc').value=LS.esrc;$('#lsE').value=LS.E;$('#lsNu').value=LS.nu;$('#lsK').value=LS.ks;
-  $('#lsMembr').checked=LS.membr;$('#lsVent').checked=LS.vent;$('#lsGhost').checked=LS.ghost;updateLesionUI();
+  $('#lsMembr').checked=LS.membr;$('#lsVent').checked=LS.vent;$('#lsGhost').checked=LS.ghost;$('#lsCav').checked=LS.cav;$('#lsComp').checked=!!LS.onlyComp;updateLesionUI();
 }
 function wireLesion(){
   $$('#lsType button').forEach(b=>b.onclick=()=>{LS.type=b.dataset.v;if(LS.type==='extra')LS.mass=1;syncLesionInputs();lesionUpdate(true);});
@@ -810,14 +851,17 @@ function wireLesion(){
   $('#lsMembr').onchange=e=>{LS.membr=e.target.checked;lesionUpdate(true);};
   $('#lsVent').onchange=e=>{LS.vent=e.target.checked;LS.ventAlways=e.target.checked&&!LS.on;if(VENT.mesh)VENT.mesh.visible=LS.vent&&(LS.on||LS.ventAlways);};
   $('#lsGhost').onchange=e=>{LS.ghost=e.target.checked;refreshGhosts();};
+  $('#lsCav').onchange=e=>{LS.cav=e.target.checked;updateLesionMeshes();};
+  $('#lsComp').onchange=e=>setOnlyComp(e.target.checked);
+  $('#lsCompN').onchange=e=>{LS.compN=+e.target.value;if(LS.onlyComp)lesionUpdate(true);};
   syncLesionInputs();
 }
 function lesionHash(){if(!LS.on||!LS.p0)return null;const f=v=>+v.toFixed(2);
-  return [LS.type,f(LS.p0.x),f(LS.p0.y),f(LS.p0.z),f(LS.n.x),f(LS.n.y),f(LS.n.z),LS.D,LS.shape,LS.ratio,LS.az+':'+LS.el,LS.depth,LS.g,LS.mass,LS.edema,LS.swell?1:0,LS.E,LS.nu,LS.ks,'v2',LS.membr?1:0].join('|');}
+  return [LS.type,f(LS.p0.x),f(LS.p0.y),f(LS.p0.z),f(LS.n.x),f(LS.n.y),f(LS.n.z),LS.D,LS.shape,LS.ratio,LS.az+':'+LS.el,LS.depth,LS.g,LS.mass,LS.edema,LS.swell?1:0,LS.E,LS.nu,LS.ks,'v2',LS.membr?1:0,LS.cav?1:0,LS.onlyComp?1:0].join('|');}
 function lesionFromHash(s){const a=s.split('|');if(a.length<20)return;
   LS.type=a[0];LS.p0=new V3(+a[1],+a[2],+a[3]);LS.n=new V3(+a[4],+a[5],+a[6]);LS.D=+a[7];LS.shape=a[8];LS.ratio=+a[9];
   const ae=String(a[10]).split(':');if(ae.length===2){LS.az=+ae[0];LS.el=+ae[1];}LS.depth=+a[11];LS.g=+a[12];LS.mass=+a[13];
-  LS.edema=+a[14];LS.swell=a[15]==='1';LS.E=+a[16];LS.nu=+a[17];LS.ks=+a[18];LS.membr=a[20]!=='0';LS.esrc='custom';LS.on=true;LS.vent=true;}
+  LS.edema=+a[14];LS.swell=a[15]==='1';LS.E=+a[16];LS.nu=+a[17];LS.ks=+a[18];LS.membr=a[20]!=='0';if(a.length>21)LS.cav=a[21]!=='0';if(a.length>22)LS.onlyComp=a[22]==='1';LS.esrc='custom';LS.on=true;LS.vent=true;}
 
 // ---------- orientation gizmo (replaces the view buttons) ----------
 const GZ=$('#gizmo'),gctx=GZ.getContext('2d');let gzHit=[];
