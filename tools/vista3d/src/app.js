@@ -630,10 +630,10 @@ function wire(){
   $('#pvCenter').onclick=()=>{PANE.follow=true;centerPanes();applyClipping();renderPaneOv();saveHash();};
   $('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;
   $('#legBtn').onclick=()=>{const l=$('#legend');l.classList.toggle('open');$('#legBtn').classList.toggle('on',l.classList.contains('open'));};
-  $$('#layerBar [data-ly]').forEach(b=>b.onclick=()=>setLayer(b.dataset.ly));
+  $$('#layerBar [data-ly]').forEach(b=>b.onclick=()=>{setLayer(b.dataset.ly);const cx=b.dataset.ly==='cortex';$('#secParc').classList.toggle('closed',!cx);$('#secTr').classList.toggle('closed',cx);});
   const cfgOpen=(sec)=>{const p=$('#cfgPanel');if(sec){p.classList.add('open');const d=$('#'+sec);d.open=true;d.scrollIntoView({block:'nearest'});}else p.classList.toggle('open');$('#advBtn').classList.toggle('on',p.classList.contains('open'));};
   $('#advBtn').onclick=()=>cfgOpen();$('#cfgClose').onclick=()=>{$('#cfgPanel').classList.remove('open');$('#advBtn').classList.remove('on');};
-  $('#lsCfg').onclick=()=>cfgOpen('cfgLes');
+  $('#lsMore').onclick=()=>{const o=$('#lsOpts');o.classList.toggle('open');$('#lsMore').classList.toggle('on',o.classList.contains('open'));};
   const hemTog=h=>{const o=h==='L'?'R':'L';if(S.hem[h]&&!S.hem[o])return;S.hem[h]=!S.hem[h];$('#hem'+h).checked=S.hem[h];applyHem();saveHash();};
   $('#hemBtnL').onclick=()=>hemTog('L');$('#hemBtnR').onclick=()=>hemTog('R');
   $('#hemBtnL').textContent=U('left')[0];$('#hemBtnR').textContent=U('right')[0];
@@ -648,7 +648,7 @@ function wire(){
 
 // ---------- lesion simulation (expansive lesion, biomechanical model) ----------
 const V3=THREE.Vector3;
-const LS={on:false,placing:false,type:'intra',p0:null,n:null,depth:25,D:40,shape:'round',ratio:1.6,az:90,el:0,g:1,mass:0.8,edema:10,swell:true,
+const LS={on:false,placing:false,type:'intra',p0:null,n:null,depth:25,D:40,shape:'round',ratio:1.6,az:90,el:0,g:1,mass:1,edema:10,swell:true,
   esrc:'b15wm',locked:false,show:true,cav:true,onlyComp:false,compN:10,E:1.9,nu:0.45,ks:0.5,membr:true,vent:true,ghost:false,heat:false};
 const PRESETS={
   gbm:{type:'intra',D:40,shape:'round',ratio:1.3,axis:'normal',mass:0.8,edema:15,swell:true},
