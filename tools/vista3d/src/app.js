@@ -198,7 +198,7 @@ let labelItems=[];
 function clearArcs(){while(arcGroup.children.length){const o=arcGroup.children.pop();o.geometry&&o.geometry.dispose();}}
 function buildArcs(){
   clearArcs();labelItems=[];
-  if(!S.sel&&!S.tract){if(LG&&LS.onlyComp&&COMP){COMP.slice(0,Math.min(6,LS.compN||6)).forEach(c=>{if(c.pt)labelItems.push({text:BN(c.b)+(c.h==='C'?'':' '+U(c.h==='L'?'left':'right')[0])+' · '+Math.round(100*c.maxS)+'%',p:c.pt,h:c.h,tract:true});});}renderLabels();return;}
+  if(!S.sel&&!S.tract){if(LG&&LS.onlyComp&&COMP&&S.layer!=='cortex'){COMP.slice(0,Math.min(8,LS.compN||8)).forEach(c=>{if(c.pt)labelItems.push({text:BN(c.b)+(c.h==='C'?'':' '+U(c.h==='L'?'left':'right')[0])+' · '+Math.max(1,Math.round(100*c.frac))+'%',p:c.pt,h:c.h,tract:true});});}renderLabels();return;}
   if(S.sel){
     const a=centroid(S.sel);if(!a)return;labelItems.push({id:S.sel,p:a,sel:true});
     const ci=connectedInfo();const sets=[[ci.anat,false]];if(S.connFunc)sets.push([ci.func,true]);
@@ -583,11 +583,14 @@ function syncLayerUI(){$$('#layerBar [data-ly]').forEach(b=>b.classList.toggle('
 
 // ---------- undo / redo ----------
 const HIST={undo:[],redo:[],cur:null,mute:0};
-function snapState(){const L=LS;return {LS:{type:L.type,p0:L.p0?L.p0.toArray():null,n:L.n?L.n.toArray():null,D:L.D,shape:L.shape,ratio:L.ratio,az:L.az,el:L.el,depth:L.depth,g:L.g,mass:L.mass,edema:L.edema,
-  swell:L.swell,E:L.E,nu:L.nu,ks:L.ks,membr:L.membr,cav:L.cav,onlyComp:!!L.onlyComp,compN:L.compN,on:!!L.on,vent:L.vent,ghost:L.ghost,esrc:L.esrc,locked:!!L.locked,show:L.show!==false},
-  layer:S.layer,sel:S.sel,tract:S.tract,mode:S.mode,opac:S.opac,hem:{...S.hem},shown:[...S.shown].sort(),tcol:S.tcol,panes:[...S.panes],panePos:{...S.panePos}};}
+const LS_SKIP=new Set(['placing','wasOn','prevShown','heat','ventAlways','autoShow']);
+function snapState(){const L={};for(const k in LS){if(LS_SKIP.has(k))continue;const v=LS[k];if(v&&v.isVector3)L[k]=v.toArray();else if(v===null||['number','string','boolean'].includes(typeof v))L[k]=v;}
+  return {LS:L,layer:S.layer,sel:S.sel,tract:S.tract,mode:S.mode,opac:S.opac,hem:{...S.hem},shown:[...S.shown].sort(),tcol:S.tcol,panes:[...S.panes],panePos:{...S.panePos},
+    sep:S.sep,connAnat:S.connAnat,connFunc:S.connFunc,labels:S.labels,autoTr:S.autoTr,filtAll:S.filtAll,tOpac:S.tOpac,mri:S.mri,mriOp:S.mriOp};}
 function sigOf(st){return JSON.stringify(st,(k,v)=>typeof v==='number'?Math.round(v*100)/100:v);}
-function recordHistory(){if(HIST.mute)return;const st=snapState(),sg=sigOf(st);if(HIST.cur&&HIST.cur.sg===sg)return;
+let PTRDOWN=false;window.addEventListener('pointerdown',()=>{PTRDOWN=true;},true);
+window.addEventListener('pointerup',()=>{PTRDOWN=false;if(HIST.pending){HIST.pending=false;setTimeout(recordHistory,350);}},true);
+function recordHistory(){if(HIST.mute)return;if(PTRDOWN){HIST.pending=true;return;}const st=snapState(),sg=sigOf(st);if(HIST.cur&&HIST.cur.sg===sg)return;
   if(HIST.cur){HIST.undo.push(HIST.cur);if(HIST.undo.length>80)HIST.undo.shift();HIST.redo=[];}HIST.cur={st,sg};updateUndoUI();}
 function applyState(st){
   HIST.mute++;
@@ -597,6 +600,12 @@ function applyState(st){
   S.opacTouched=true;setOpac(st.opac);
   [...S.shown].forEach(id=>setTractVisible(id,false));S.auto.clear();st.shown.forEach(id=>setTractVisible(id,true));
   $('#connAnat').checked=S.connAnat=S.layer==='cortex';$('#connFunc').checked=S.connFunc=S.layer==='cortex';syncLayerUI();
+  if(st.connAnat!==undefined){S.connAnat=st.connAnat;S.connFunc=st.connFunc;$('#connAnat').checked=S.connAnat;$('#connFunc').checked=S.connFunc;
+    S.labels=st.labels;$('#lblOn').checked=S.labels;S.autoTr=st.autoTr;$('#autoTr').checked=S.autoTr;S.filtAll=st.filtAll;$('#filtAll').checked=S.filtAll;
+    S.tOpac=st.tOpac;$('#tOpac').value=S.tOpac;$('#tOpacV').textContent=Math.round(S.tOpac*100)+'%';
+    S.mri=st.mri;$('#mriOn').checked=S.mri;S.mriOp=st.mriOp;$('#mriOp').value=S.mriOp;$('#mriOpV').textContent=Math.round(S.mriOp*100)+'%';sliceGroup.children.forEach(m=>m.material.opacity=S.mriOp);
+    S.sep=st.sep||0;$('#sep').value=S.sep;applySep();}
+  if(LS.vent!==undefined&&VENT.mesh)VENT.mesh.visible=LS.vent&&LS.on;
   syncLesionInputs();lesionDo(true);applyPanes();updateAll();renderTractList();
   setTimeout(()=>{HIST.mute--;const s2=snapState();HIST.cur={st:s2,sg:sigOf(s2)};updateUndoUI();},400);
 }
@@ -644,12 +653,14 @@ function wire(){
   $('#closeInfo').onclick=clearSel;
   $$('.sec>h3').forEach(h=>h.onclick=()=>h.parentElement.classList.toggle('closed'));
   controls.addEventListener('end',saveHash);
+  ['#left','#cfgPanel','#legWrap','#layerBar','#viewBar'].forEach(q=>{const e=$(q);if(!e)return;e.addEventListener('change',()=>saveHash());
+    e.addEventListener('click',ev=>{if(ev.target.closest('button,input[type=checkbox]'))setTimeout(saveHash,0);});});
 }
 
 // ---------- lesion simulation (expansive lesion, biomechanical model) ----------
 const V3=THREE.Vector3;
 const LS={on:false,placing:false,type:'intra',p0:null,n:null,depth:25,D:40,shape:'round',ratio:1.6,az:90,el:0,g:1,mass:1,edema:10,swell:true,
-  esrc:'b15wm',locked:false,show:true,cav:true,onlyComp:false,compN:10,E:1.9,nu:0.45,ks:0.5,membr:true,vent:true,ghost:false,heat:false};
+  esrc:'b15wm',locked:false,show:true,cav:true,onlyComp:true,compN:0,margin:5,strTh:0.1,E:1.9,nu:0.45,ks:0.5,membr:true,vent:true,ghost:false,heat:false};
 const PRESETS={
   gbm:{type:'intra',D:40,shape:'round',ratio:1.3,axis:'normal',mass:0.8,edema:15,swell:true},
   lgg:{type:'intra',D:45,shape:'ovoid',ratio:1.6,axis:'normal',mass:0.3,edema:0,swell:false},
@@ -770,7 +781,7 @@ function lesionDo(full){
   if(LG){S.sep=0;$('#sep').value=0;groups.L.position.x=groups.R.position.x=0;}
   $('#sep').disabled=!!LG;
   if(LG&&S.panes.length&&PANE.follow){centerPanes();renderPaneOv();}
-  COMP=LG?computeComp():null;if(LS.onlyComp&&LG)applyCompVisibility();
+  COMP=LG?computeComp():null;if(LS.onlyComp&&LG){if(!LS.prevShown)LS.prevShown=new Set(S.shown);applyCompVisibility();}
   refreshTractColors();refreshGhosts();recolor();buildArcs();
   if(full){applyClipping();IMPACT=LG?computeImpact():null;
     if(LG&&LS.autoShow){LS.autoShow=false;if(S.shown.size===0&&!LS.onlyComp){IMPACT.tracts.slice(0,6).forEach(t=>{setTractVisible(t.id,true);S.auto.add(t.id);});refreshTractColors();refreshGhosts();renderTractList();}}
@@ -789,20 +800,23 @@ function refreshGhosts(){
 
 // --- tracts crossing the tumor's vicinity (lesion + edema, min 5 mm)
 let COMP=null,COMPF=null;
+function compMargin(){return LG&&LG.ed>0.5?LG.ed:LS.margin;}
 function computeComp(){
-  const L=LG;if(!L||!TPd)return null;const m=Math.max(L.ed,5);if(!COMPF||COMPF.length!==TOFF.length-1)COMPF=new Uint8Array(TOFF.length-1);COMPF.fill(0);
-  const out=[];
-  TR.forEach(t=>{let n=0,maxS=0,pt=null;
-    for(let s=t.s0;s<t.s0+t.ns;s++){let hit=false;
+  const L=LG;if(!L||!TPd)return null;const m=compMargin(),th=LS.strTh,mt=Math.max(2*m,15);if(!COMPF||COMPF.length!==TOFF.length-1)COMPF=new Uint8Array(TOFF.length-1);COMPF.fill(0);
+  const out=[];let nAll=0,nHit=0,tAll=0;
+  TR.forEach(t=>{let n=0,nC=0,maxS=0,pt=null;tAll++;nAll+=t.ns;
+    for(let s=t.s0;s<t.s0+t.ns;s++){let hit=false,smax=0,sp=null;
       for(let k=TOFF[s];k<TOFF[s+1];k++){const x=TPd[3*k],y=TPd[3*k+1],z=TPd[3*k+2];
-        const inZ=scaledRho(x,y,z,m)<1&&brainSide(x,y,z);const fp=footprint(TP[3*k],TP[3*k+1],TP[3*k+2]);
-        if(inZ||fp)hit=true;
-        if(inZ&&!fp&&k<TOFF[s+1]-1&&!footprint(TP[3*k+3],TP[3*k+4],TP[3*k+5])){const l0=Math.hypot(TP[3*k+3]-TP[3*k],TP[3*k+4]-TP[3*k+1],TP[3*k+5]-TP[3*k+2]);
-          if(l0>0.3){const st=Math.hypot(TPd[3*k+3]-x,TPd[3*k+4]-y,TPd[3*k+5]-z)/l0-1;if(st>maxS){maxS=st;pt=new V3(x,y,z);}}}}
-      if(hit){COMPF[s]=1;n++;}}
-    if(n>0){if(!pt){for(let s=t.s0;s<t.s0+t.ns&&!pt;s++)if(COMPF[s]){const k=TOFF[s]+((TOFF[s+1]-TOFF[s])>>1);pt=new V3(TPd[3*k],TPd[3*k+1],TPd[3*k+2]);}}
-      out.push({id:t.id,b:t.b,h:t.h,n,frac:n/(t.ns||1),maxS,pt});}});
-  out.sort((a,b)=>(b.maxS-a.maxS)||(b.frac-a.frac));
+        const fp=footprint(TP[3*k],TP[3*k+1],TP[3*k+2]);
+        if(fp||(scaledRho(x,y,z,m)<1&&brainSide(x,y,z)))hit=true;
+        if(!fp&&k<TOFF[s+1]-1&&scaledRho(x,y,z,mt)<1&&!footprint(TP[3*k+3],TP[3*k+4],TP[3*k+5])){const l0=Math.hypot(TP[3*k+3]-TP[3*k],TP[3*k+4]-TP[3*k+1],TP[3*k+5]-TP[3*k+2]);
+          if(l0>0.3){const st=Math.hypot(TPd[3*k+3]-x,TPd[3*k+4]-y,TPd[3*k+5]-z)/l0-1;if(st>smax){smax=st;sp=k;}}}}
+      if(smax>maxS){maxS=smax;pt=new V3(TPd[3*sp],TPd[3*sp+1],TPd[3*sp+2]);}
+      if(hit||smax>=th){COMPF[s]=1;n++;if(hit)nC++;}}
+    if(n>0){if(!pt||maxS<th){for(let s=t.s0;s<t.s0+t.ns;s++)if(COMPF[s]){const k=TOFF[s]+((TOFF[s+1]-TOFF[s])>>1);pt=new V3(TPd[3*k],TPd[3*k+1],TPd[3*k+2]);break;}}
+      nHit+=n;out.push({id:t.id,b:t.b,h:t.h,n,nC,frac:n/(t.ns||1),fracC:nC/(t.ns||1),maxS,pt});}});
+  out.sort((a,b)=>(b.frac-a.frac)||(b.maxS-a.maxS));
+  out.summary={nT:out.length,tAll,fibPct:100*nHit/Math.max(1,nAll),m,th};
   return out;
 }
 function applyCompVisibility(){
@@ -813,8 +827,8 @@ function applyCompVisibility(){
 }
 function setOnlyComp(on){
   LS.onlyComp=on;$('#lsComp').checked=on;
-  if(on){LS.prevShown=new Set(S.shown);S.auto.clear();}
-  else{[...S.shown].forEach(id=>setTractVisible(id,false));(LS.prevShown||new Set()).forEach(id=>setTractVisible(id,true));renderTractList();}
+  if(on){if(LG){LS.prevShown=new Set(S.shown);S.auto.clear();}}
+  else{if(LS.prevShown){[...S.shown].forEach(id=>setTractVisible(id,false));LS.prevShown.forEach(id=>setTractVisible(id,true));LS.prevShown=null;}renderTractList();}
   lesionUpdate(true);
 }
 
@@ -878,7 +892,7 @@ function placeAt(p){
   setLayer('subcort');
   lesionUpdate(true);
 }
-function clearLesion(){if(LS.onlyComp){LS.onlyComp=false;$('#lsComp').checked=false;[...S.shown].forEach(id=>setTractVisible(id,false));(LS.prevShown||new Set()).forEach(id=>setTractVisible(id,true));}LS.on=false;LS.placing=false;LS.p0=null;hideAuto();IMPACT=null;lesionDo(true);}
+function clearLesion(){if(LS.onlyComp&&LS.prevShown){[...S.shown].forEach(id=>setTractVisible(id,false));LS.prevShown.forEach(id=>setTractVisible(id,true));LS.prevShown=null;renderTractList();}LS.on=false;LS.placing=false;LS.p0=null;hideAuto();IMPACT=null;lesionDo(true);}
 function lesKind(){return LS.type==='extra'?'meningioma':(LS.mass<0.6?'lgg':'gbm');}
 function axisFromAngles(){const az=LS.az*Math.PI/180,el=LS.el*Math.PI/180;return new V3(Math.cos(el)*Math.cos(az),Math.cos(el)*Math.sin(az),Math.sin(el));}
 function anglesFromVec(v){let az=Math.atan2(v.y,v.x)*180/Math.PI,el=Math.asin(Math.max(-1,Math.min(1,v.z)))*180/Math.PI;
@@ -925,12 +939,15 @@ function lesionReportHTML(full){
     kv('r_vol',R.vol.toFixed(1)+' ml')+kv('r_edema',R.ved.toFixed(1)+' ml')+kv('r_dmax',R.dmax.toFixed(1)+' mm')+kv('r_mls',R.mls.toFixed(1)+' mm')+
     kv('r_vent',(R.ventPct>=0?'+':'')+(R.ventPct||0).toFixed(1)+' %')+kv('r_strain',(100*R.smax).toFixed(0)+' %')+
     kv('r_press',R.p.toFixed(2)+' kPa · '+(R.p*7.5006).toFixed(0)+' mmHg')+kv('r_mu',R.mu.toFixed(2)+' kPa')+`</div>`;
+  const SM=(COMP&&COMP.summary)||{nT:0,tAll:TR.length,fibPct:0,m:compMargin(),th:LS.strTh};
+  html+=`<h4>${esc(U('r_comp_title'))}</h4>`;
+  html+=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">`+kv('r_tr_pct',SM.nT+' / '+SM.tAll+' · '+Math.round(100*SM.nT/Math.max(1,SM.tAll))+' %')+kv('r_fib_pct',SM.fibPct.toFixed(1)+' %')+`</div>`;
+  html+=`<div class="small" style="margin-bottom:4px">${esc(U(LG&&LG.ed>0.5?'r_zone_ed':'r_zone_mg').replace('{m}',Math.round(SM.m)).replace('{t}',Math.round(100*SM.th)))}</div>`;
+  const patOf=id=>{const t=R.tracts.find(x=>x.id===id);return t?t.pat:'ok';};
+  html+=(COMP||[]).map(c=>`<div class="conn" data-tract="${c.id}"><span class="sw" style="background:${BCOL[c.b]}"></span>${esc(BN(c.b))} ${c.h==='C'?'':(c.h==='L'?U('left')[0]:U('right')[0])} ${patBadge(patOf(c.id))}<span class="tr"><b>${Math.max(1,Math.round(100*c.frac))} %</b> ${esc(U('r_tr_comp'))}<br>${Math.round(100*c.maxS)} % ${esc(U('r_stretch'))}</span></div>`).join('')||`<span class="small">${esc(U('r_none'))}</span>`;
   html+=`<h4>${esc(U('r_nodes'))}</h4>`;
   html+=R.nodes.length?R.nodes.map(s=>{const p=P[NIDX[baseOf(s.id)]],h=hemiOf(s.id);const fl=s.inL?U(LS.type==='extra'?'r_compressed':'r_inlesion'):s.inE?U('r_inedema'):U('r_displ')+' '+s.maxD.toFixed(1)+' mm';
     return `<div class="conn" data-node="${s.id}" style="display:block"><b>${esc(nodeName(s.id))}</b> <span class="small">· ${esc(fl)}${s.inL||s.inE?' · '+s.maxD.toFixed(1)+' mm':''}</span><br><span class="small">${esc(T(h==='L'?p.fxHI:p.fxHD))}${p.des?' — DES: '+esc(T(p.des)):''}</span></div>`;}).join(''):`<span class="small">${esc(U('r_none'))}</span>`;
-  html+=`<h4>${esc(U('r_comp_title'))}</h4><div class="small" style="margin-bottom:4px">${esc(U('r_zone_note'))}</div>`;
-  const patOf=id=>{const t=R.tracts.find(x=>x.id===id);return t?t.pat:'ok';};
-  html+=(COMP||[]).slice(0,16).map(c=>`<div class="conn" data-tract="${c.id}"><span class="sw" style="background:${BCOL[c.b]}"></span>${esc(BN(c.b))} ${c.h==='C'?'':(c.h==='L'?U('left')[0]:U('right')[0])} ${patBadge(patOf(c.id))}<span class="tr"><b>${Math.round(100*c.maxS)} %</b> ${esc(U('r_stretch'))}<br>${Math.round(100*c.frac)} % ${esc(U('r_crossing'))}</span></div>`).join('')||`<span class="small">${esc(U('r_none'))}</span>`;
   html+=`<div class="note">${esc(U('r_stiff_'+(lesKind()==='meningioma'?'meningioma':'gbm')))}</div>`;
   html+=`<div class="note">${esc(U('r_strain_note'))}</div><div class="note">${esc(U('r_model'))}</div>`;
   return html;
@@ -946,12 +963,12 @@ function updateLesionUI(){
   const pb=$('#lsPlace');if(pb){pb.classList.toggle('on',LS.placing);pb.disabled=!!LS.locked;}
   const lk=$('#lsLock');if(lk){lk.classList.toggle('on',!!LS.locked);lk.innerHTML=LS.locked?'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';lk.disabled=!LS.on;}
   const ey=$('#lsEye');if(ey){ey.classList.toggle('on',LS.show!==false);ey.disabled=!LS.on;}const cx=$('#lsClear');if(cx)cx.disabled=!LS.on&&!LS.placing;
-  const st=$('#lsStatus');if(st)st.textContent=LS.placing?U('ls_placing'):LS.on?(U(LS.type==='intra'?'ls_intra':'ls_extra')+' · Ø '+Math.round(LS.D)+' mm'+(LS.shape==='ovoid'?' · '+U('ls_ovoid'):'')+(LS.locked?' · '+U('ls_locked'):'')):U('ls_none');
+  const st=$('#lsStatus');if(st)st.textContent=LS.placing?U('ls_placing'):LS.on?(U(LS.type==='intra'?'ls_intra':'ls_extra')+' · Ø '+Math.round(LS.D)+' mm'+(LS.shape==='ovoid'?' · '+U('ls_ovoid'):'')+(LS.locked?' · '+U('ls_locked'):'')+(COMP&&COMP.summary?' · '+COMP.summary.nT+' '+U('ls_ntr')+' ('+Math.round(100*COMP.summary.nT/Math.max(1,COMP.summary.tAll))+' %)':'')):U('ls_none');
 }
 function syncLesionInputs(){
   $('#lsD').value=LS.D;$('#lsRatio').value=LS.ratio;$('#lsAz').value=LS.az;$('#lsEl').value=LS.el;$('#lsDepth').value=LS.depth;
   $('#lsMass').value=LS.mass;$('#lsEdema').value=LS.edema;$('#lsSwell').checked=LS.swell;$('#lsEsrc').value=LS.esrc;$('#lsE').value=LS.E;$('#lsNu').value=LS.nu;$('#lsK').value=LS.ks;
-  $('#lsMembr').checked=LS.membr;$('#lsVent').checked=LS.vent;$('#lsGhost').checked=LS.ghost;$('#lsCav').checked=LS.cav;$('#lsComp').checked=!!LS.onlyComp;updateLesionUI();
+  $('#lsMembr').checked=LS.membr;$('#lsVent').checked=LS.vent;$('#lsGhost').checked=LS.ghost;$('#lsCav').checked=LS.cav;$('#lsComp').checked=!!LS.onlyComp;$('#lsCompN').value=LS.compN;$('#lsMargin').value=LS.margin;$('#lsMarginV').textContent=LS.margin+' mm';$('#lsStrTh').value=LS.strTh;$('#lsStrThV').textContent=Math.round(LS.strTh*100)+' %';updateLesionUI();
 }
 function wireLesion(){
   $$('#lsType button').forEach(b=>b.onclick=()=>{LS.type=b.dataset.v;if(LS.type==='extra')LS.mass=1;syncLesionInputs();lesionUpdate(true);});
@@ -972,6 +989,8 @@ function wireLesion(){
   $('#lsCav').onchange=e=>{LS.cav=e.target.checked;updateLesionMeshes();};
   $('#lsComp').onchange=e=>setOnlyComp(e.target.checked);
   $('#lsCompN').onchange=e=>{LS.compN=+e.target.value;if(LS.onlyComp)lesionUpdate(true);};
+  const cr=(id,key,fmt)=>{const el=$(id);const upd=()=>{$(id+'V').textContent=fmt(LS[key]);};el.addEventListener('input',()=>{LS[key]=+el.value;upd();if(LS.on)lesionUpdate(false);});el.addEventListener('change',()=>{if(LS.on)lesionUpdate(true);});upd();};
+  cr('#lsMargin','margin',v=>v+' mm');cr('#lsStrTh','strTh',v=>Math.round(v*100)+' %');
   syncLesionInputs();
 }
 function lesionHash(){if(!LS.on||!LS.p0)return null;const f=v=>+v.toFixed(2);
@@ -1018,7 +1037,7 @@ function loop(){requestAnimationFrame(loop);if(S.panes.length){renderPanes();ret
   updateAll();applyPanes();if(LS.on){lesionDo(true);}
   $('#loading').style.display='none';setTimeout(()=>{$('#hint').style.opacity='0';$('#hint').style.transition='opacity 1s';},6000);
   loop();
-  window.__atlas3d={S,H,LS,selectNode,selectTract,setView,applyClipping,recolor,placeAt,lesionDo,nudgeLesion,togglePane,undo,redo,pickCortexAt:(x,y)=>pickCortex({clientX:x,clientY:y}),getImpact:()=>IMPACT,dbg:{cam:()=>camera,hitLes:(x,y)=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=((x-r.left)/r.width)*2-1;mouse.y=-((y-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);lesMesh.updateMatrixWorld(true);return [ray.intersectObject(lesMesh,false).length,lesMesh.position.toArray().map(v=>+v.toFixed(1)),lesMesh.matrixWorld.elements.slice(12,15).map(v=>+v.toFixed(1)),ray.ray.origin.toArray().map(v=>+v.toFixed(0)),ray.ray.direction.toArray().map(v=>+v.toFixed(2)),lesGeo.boundingSphere&&lesGeo.boundingSphere.radius];},inLesion,inEdema,scaledRho,brainSide,lesionPixel,LG:()=>LG,MRI:()=>MRI}};
+  window.__atlas3d={S,H,LS,selectNode,selectTract,setView,applyClipping,recolor,placeAt,lesionDo,nudgeLesion,togglePane,undo,redo,pickCortexAt:(x,y)=>pickCortex({clientX:x,clientY:y}),getImpact:()=>IMPACT,dbg:{HIST:()=>HIST,X:()=>({TP,TPd,TOFF,TR,footprint,scaledRho,brainSide}),cam:()=>camera,hitLes:(x,y)=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=((x-r.left)/r.width)*2-1;mouse.y=-((y-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);lesMesh.updateMatrixWorld(true);return [ray.intersectObject(lesMesh,false).length,lesMesh.position.toArray().map(v=>+v.toFixed(1)),lesMesh.matrixWorld.elements.slice(12,15).map(v=>+v.toFixed(1)),ray.ray.origin.toArray().map(v=>+v.toFixed(0)),ray.ray.direction.toArray().map(v=>+v.toFixed(2)),lesGeo.boundingSphere&&lesGeo.boundingSphere.radius];},inLesion,inEdema,scaledRho,brainSide,lesionPixel,LG:()=>LG,MRI:()=>MRI}};
   window.addEventListener('hashchange',()=>location.reload());
 })();
 })();
