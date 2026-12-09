@@ -180,7 +180,7 @@ function makeTract(id){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(segs,3));g.setAttribute('color',new THREE.BufferAttribute(cols,3));
   const m=new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:S.tOpac,clippingPlanes:[],depthWrite:false});
   m.clippingPlanes=S.panes.length?[SLAB]:[];m.depthTest=!S.panes.length;
-  const o=new THREE.LineSegments(g,m);o.userData.tract=id;o.renderOrder=2;(groups[t.h]||groups.C).add(o);tractObj[id]=o;return o;
+  const o=new THREE.LineSegments(g,m);o.userData.tract=id;o.renderOrder=2;(groups[t.h]||groups.C).add(o);tractObj[id]=o;if(S.tract&&typeof applyTractFocus==='function')applyTractFocus();return o;
 }
 function setTractVisible(id,on){if(on){S.shown.add(id);(tractObj[id]||makeTract(id)).visible=true;}else{S.shown.delete(id);if(tractObj[id])tractObj[id].visible=false;}}
 function refreshTractColors(){for(const id in tractObj){const t=TRBYID[id];const {segs,cols}=tractColorArr(t);const g=tractObj[id].geometry;g.setAttribute('position',new THREE.BufferAttribute(segs,3));g.setAttribute('color',new THREE.BufferAttribute(cols,3));g.computeBoundingSphere();}}
@@ -347,7 +347,7 @@ renderer.domElement.addEventListener('pointerdown',ev=>{downPos=[ev.clientX,ev.c
 renderer.domElement.addEventListener('pointerup',ev=>{
   if(!downPos||Math.hypot(ev.clientX-downPos[0],ev.clientY-downPos[1])>5)return;
   if(LS.placing){const ps=pickCortex(ev);if(ps)placeAt(ps);return;}
-  const p=pick(ev);if(!p)return;
+  const p=pick(ev);if(!p){if(S.tract)clearSel();return;}
   if(p.tract)selectTract(p.tract);else if(p.node!==255)selectNode(P[p.node].id+'_'+p.h);
 });
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(LS.placing){$('#lsPlace').click();return;}clearSel();}});
@@ -365,7 +365,11 @@ function selectNode(id){
   updateAll();
 }
 function selectTract(id){hideAuto();S.tract=id;S.sel=null;if(!S.shown.has(id)){setTractVisible(id,true);S.auto.add(id);}updateAll();}
-function updateAll(){refreshTractColors();recolor();buildArcs();renderInfo();renderTractList();saveHash();}
+function applyTractFocus(){const f=S.tract&&tractObj[S.tract];const dark=document.documentElement.dataset.theme!=='light';
+  for(const id in tractObj){const o=tractObj[id],m=o.material,dim=f&&id!==S.tract;
+    if(m.vertexColors===!!dim){m.vertexColors=!dim;m.needsUpdate=true;}
+    m.color.set(dim?(dark?0x7d838b:0xa3a8ae):0xffffff);m.opacity=dim?Math.min(S.tOpac,0.85)*0.18:(f?Math.max(S.tOpac,0.95):S.tOpac);o.renderOrder=f&&!dim?3:2;}}
+function updateAll(){refreshTractColors();applyTractFocus();recolor();buildArcs();renderInfo();renderTractList();saveHash();}
 
 // ---------- info panel ----------
 const LVL=A.LVL;
@@ -512,7 +516,7 @@ $('#mapBtn').onclick=()=>{const rows=mappingRows();
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='correspondencia_nodos_HCP-MMP.csv';a.click();};
   openModal('mapModal');};
 $('#shareBtn').onclick=()=>{saveHash();setTimeout(()=>{const url=location.href;(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>{const b=$('#shareBtn');b.textContent=U('copied');setTimeout(()=>b.textContent=U('btn_share'),1500);}).catch(()=>prompt('URL',url));},300);};
-$('#themeBtn').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';saveHash();};
+$('#themeBtn').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';applyTractFocus();saveHash();};
 
 // ---------- split view: 3D or orthogonal panes (axial / coronal / sagittal) ----------
 const PANE={follow:true,zoom:1},PCAM={},PORDER=['z','y','x'];
@@ -617,7 +621,7 @@ function wire(){
   $('#filtAll').onchange=e=>{S.filtAll=e.target.checked;refreshTractColors();};
   $('#tcolSel').value=S.tcol;$('#tcolSel').onchange=e=>{S.tcol=e.target.value;refreshTractColors();recolor();saveHash();};
   wireLesion();
-  $('#tOpac').oninput=e=>{S.tOpac=+e.target.value;$('#tOpacV').textContent=Math.round(S.tOpac*100)+'%';for(const id in tractObj)tractObj[id].material.opacity=S.tOpac;};
+  $('#tOpac').oninput=e=>{S.tOpac=+e.target.value;$('#tOpacV').textContent=Math.round(S.tOpac*100)+'%';applyTractFocus();};
   $('#trNone').onclick=()=>{[...S.shown].forEach(id=>setTractVisible(id,false));renderTractList();saveHash();};
   const allSide=h=>{TR.forEach(t=>{if(t.h===h)setTractVisible(t.id,true);});applyClipping();renderTractList();saveHash();};
   $('#trAllL').onclick=()=>allSide('L');$('#trAllR').onclick=()=>allSide('R');
