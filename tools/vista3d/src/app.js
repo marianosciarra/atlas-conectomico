@@ -25,6 +25,16 @@ const BUNDLE_ROWS={IFOF:['IFOF frontal','IFOF temporal','IFOF frontoparietal','I
 const TRACTNAME_ROWS={'IFOF Dorsal':BUNDLE_ROWS.IFOF,'IFOF Ventral':BUNDLE_ROWS.IFOF,'ILF':['ILF'],'UF':['UF'],'FAT':['FAT'],'FA Segmento Longo':['AF largo'],
  'FA Segmento Posterior':['AF posterior'],'FA Segmento Anterior':['AF anterior'],'SLF III':['SLF III'],'SLF II':['SLF II'],'SLF I':['SLF I'],'MDLF':['MdLF'],
  'Conexiones Córtico-Estríadas':['FST sensitivo-motora','FST asociativa','FST límbica']};
+Object.assign(BUNDLE_ROWS,A.evp.bundleRows);Object.keys(A.evp.atlasMap).forEach(k=>{TRACTNAME_ROWS[k]=A.evp.atlasMap[k];});
+TRACTNAME_ROWS['Cuerpo Calloso']=['Cuerpo calloso'];
+// ---------- citations: every "(Autor año)" becomes a link to its DOI / PubMed record ----------
+const REFS=A.refs, REFK=Object.keys(REFS).sort((a,b)=>b.length-a.length);
+const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const REFRE=new RegExp('('+REFK.map(k=>escRe(esc0(k))).join('|')+')','g');
+function esc0(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+const REFBYESC={};REFK.forEach(k=>REFBYESC[esc0(k)]=k);
+function refUrl(r){return r.doi?'https://doi.org/'+r.doi:'https://pubmed.ncbi.nlm.nih.gov/'+r.pmid+'/';}
+function cite(txt){if(!txt)return '';return esc0(txt).replace(REFRE,m=>{const r=REFS[REFBYESC[m]];return r?`<a class="ref" href="${refUrl(r)}" target="_blank" rel="noopener" title="${esc0(r.t)}">${m}</a>`:m;});}
 const GROUPS=[['g_assoc',['AF','PAT','SLF1','SLF2','SLF3','FAT','IFOF','ILF','MdLF','UF','EMC','VOF']],['g_cing',['C_FP','C_PO','C_PH','C_FPH','C_PHP']],
  ['g_proj',['CST','CBT','OR','AR','TR_A','TR_S','TR_P','CS_A','CS_P','CS_S','F','DRTT']],['g_comm',['CC','AC']]];
 const BCOL={AF:'#ff5252',PAT:'#ff9100',SLF1:'#ffd740',SLF2:'#c6ff00',SLF3:'#ffab40',FAT:'#e040fb',IFOF:'#40c4ff',ILF:'#00e5ff',MdLF:'#64ffda',UF:'#69f0ae',EMC:'#b388ff',VOF:'#80d8ff',
@@ -147,7 +157,7 @@ function recolor(){
         }else if(S.tract){
           if(tn.has(id)){if(S.paint==='hcp')heat(tn.get(id),c);}
           else c.lerp(GRAY,0.82).multiplyScalar(0.75);
-        }
+        }else if(S.net){if(!NETSET.has(NID[nd]))c.lerp(GRAY,0.82).multiplyScalar(0.75);}
         if(S.hover&&S.hover===id&&id!==S.sel)c.lerp(WHITE,0.35);
         const border=S.mode==='glasser'?bA[i]:bN[i];
         if(border&&S.mode!=='lobes')c.multiplyScalar(0.62);
@@ -198,7 +208,7 @@ let labelItems=[];
 function clearArcs(){while(arcGroup.children.length){const o=arcGroup.children.pop();o.geometry&&o.geometry.dispose();}}
 function buildArcs(){
   clearArcs();labelItems=[];
-  if(!S.sel&&!S.tract){if(LG&&LS.onlyComp&&COMP&&S.layer!=='cortex'){COMP.slice(0,Math.min(8,LS.compN||8)).forEach(c=>{if(c.pt)labelItems.push({text:BN(c.b)+(c.h==='C'?'':' '+U(c.h==='L'?'left':'right')[0])+' · '+Math.max(1,Math.round(100*c.frac))+'%',p:c.pt,h:c.h,tract:true});});}renderLabels();return;}
+  if(!S.sel&&!S.tract&&!S.net){if(LG&&LS.onlyComp&&COMP&&S.layer!=='cortex'){COMP.slice(0,Math.min(8,LS.compN||8)).forEach(c=>{if(c.pt)labelItems.push({text:BN(c.b)+(c.h==='C'?'':' '+U(c.h==='L'?'left':'right')[0])+' · '+Math.max(1,Math.round(100*c.frac))+'%',p:c.pt,h:c.h,tract:true});});}renderLabels();return;}
   if(S.sel){
     const a=centroid(S.sel);if(!a)return;labelItems.push({id:S.sel,p:a,sel:true});
     const ci=connectedInfo();const sets=[[ci.anat,false]];if(S.connFunc)sets.push([ci.func,true]);
@@ -217,7 +227,7 @@ function buildArcs(){
     }));
   }else if(S.tract){
     tractNodes().forEach((v,id)=>{const b=centroid(id);if(b)labelItems.push({id,p:b});});
-  }
+  }else if(S.net){['L','R'].forEach(h=>A.networks[S.net].forEach(b=>{const id=b+'_'+h;const c=centroid(id);if(c)labelItems.push({id,p:c});}));}
   renderLabels();
 }
 const lblBox=$('#labels');
@@ -358,7 +368,7 @@ function setOpac(o){S.opac=o;$('#opac').value=o;applyOpac();}
 function anyCut(){return ['x','y','z'].some(a=>S.cuts[a].on);}
 function clearSel(){S.sel=null;S.tract=null;hideAuto();if(S.opacAuto){S.opacAuto=false;setOpac(1);}updateAll();}
 function selectNode(id){
-  S.sel=id;S.tract=null;
+  S.sel=id;S.tract=null;if(S.net){S.net=null;NETSET=new Set();const ns=$('#netSel');if(ns)ns.value='';}
   if(S.autoTr){hideAuto();nodeBundles(id).forEach(t=>{if(!S.shown.has(t)){setTractVisible(t,true);S.auto.add(t);}});
   }
   const h=hemiOf(id);if(!S.hem[h]){S.hem[h]=true;$('#hem'+h).checked=true;applyHem();}
@@ -375,11 +385,13 @@ function updateAll(){refreshTractColors();applyTractFocus();recolor();buildArcs(
 const LVL=A.LVL;
 function lvlBadge(k){const L=LVL[k];if(!L)return'';return `<span class="lvl" style="color:${L.c};background:${L.bg};border:1px solid ${L.b}">${esc(T(L.t))}</span>`;}
 function evRow(id,h){const r=ROWIDX[id];if(!r)return'';
-  const sides=(h?[h]:['L','R']).map(s=>{const v=r[s];if(!v)return'';return `<div class="side"><b>${esc(U(s==='L'?'fx_HI':'fx_HD'))}</b>${lvlBadge(v[2])}<br>${esc(U('fn'))}: ${esc(T(v[0]))}<br>${esc(U('finding'))}: ${esc(T(v[1]))}</div>`;}).join('');
-  return `<div class="ev"><div class="eh">${esc(T(r.id))}</div><div class="anat">${esc(T(r.anat))}</div>${sides}</div>`;}
+  const sides=(h?[h]:['L','R']).map(s=>{const v=r[s];if(!v)return'';return `<div class="side"><b>${esc(U(s==='L'?'fx_HI':'fx_HD'))}</b>${lvlBadge(v[2])}<br>${esc(U('fn'))}: ${cite(T(v[0]))}<br>${esc(U('finding'))}: ${cite(T(v[1]))}</div>`;}).join('');
+  return `<div class="ev"><div class="eh">${esc(T(r.id))}</div><div class="anat">${cite(T(r.anat))}</div>${sides}</div>`;}
 function nodeName(id){const p=P[NIDX[baseOf(id)]];return T(p.name)+' '+(hemiOf(id)==='L'?U('left')[0]:U('right')[0]);}
 function renderInfo(){
   const box=$('#info');const main=$('#main');
+  if(!S.sel&&!S.tract&&S.net){main.classList.remove('noinfo');setTimeout(resize,0);box.innerHTML=networkHTML(S.net);
+    $$('#info [data-node]').forEach(e=>e.onclick=()=>selectNode(e.dataset.node));return;}
   if(!S.sel&&!S.tract){
     if(LG&&IMPACT){main.classList.remove('noinfo');setTimeout(resize,0);box.innerHTML=lesionReportHTML(true);
       $$('#info [data-tract]').forEach(e=>e.onclick=()=>selectTract(e.dataset.tract));$$('#info [data-node]').forEach(e=>e.onclick=()=>selectNode(e.dataset.node));return;}
@@ -392,7 +404,8 @@ function renderInfo(){
     html+=`<div class="kv"><div class="k">${esc(U('functions'))} (${esc(U(h==='L'?'fx_HI':'fx_HD'))})</div>${esc(T(h==='L'?p.fxHI:p.fxHD))}</div>`;
     if(p.test)html+=`<div class="kv"><div class="k">${esc(U('test'))}</div>${esc(T(p.test))}</div>`;
     if(p.des)html+=`<div class="kv"><div class="k">${esc(U('des'))}</div>${esc(T(p.des))}</div>`;
-    if(p.ccSegment)html+=`<div class="kv"><div class="k">${esc(U('cc_seg'))}</div>${esc(T(A.ccSegmentNames[p.ccSegment]))}</div>`;
+    if(p.ccSegment)html+=`<div class="kv"><div class="k">${esc(U('cc_seg'))}</div>${esc(T(A.ccSegmentNames[p.ccSegment]))}<br><span class="small">${cite(T(A.ccClinical[p.ccSegment]))} ${cite('(Hofer & Frahm 2006; Gazzaniga 2000)')}</span></div>`;
+    html+=`<p><button class="btn2" id="goChord">${esc(U('see_chord'))}</button></p>`;
     html+=`<h4>${esc(U('areas'))}</h4><div>${areas.map(a=>`<span class="chip">${esc(a)}</span>`).join('')}${sec.length?` <span class="small">${esc(U('areas_sec'))}:</span> `+sec.map(a=>`<span class="chip" style="opacity:.7">${esc(a)}</span>`).join(''):''}</div>`;
     if(key.endsWith('*'))html+=`<div class="note">${esc(U('somato'))} ${areas.join(', ')}.</div>`;
     // tracts
@@ -426,6 +439,7 @@ function renderInfo(){
   }
   $$('#info [data-tract]').forEach(e=>e.onclick=()=>selectTract(e.dataset.tract));
   $$('#info [data-node]').forEach(e=>e.onclick=()=>selectNode(e.dataset.node));
+  const gc=$('#goChord');if(gc)gc.onclick=()=>chordFocus(S.sel);
 }
 
 // ---------- left panel ----------
@@ -477,10 +491,10 @@ let hashT=null;
 function saveHash(){clearTimeout(hashT);hashT=setTimeout(()=>{
   const q=new URLSearchParams();q.set('lang',lang);if(S.sel)q.set('node',S.sel);if(S.tract)q.set('tract',S.tract);if(S.shown.size)q.set('tracts',[...S.shown].join(','));
   if(S.mode!=='lobes')q.set('mode',S.mode);if(S.layer!=='cortex')q.set('layer',S.layer);if(S.panes.length){q.set('panes',S.panes.join(''));q.set('pp',['x','y','z'].map(a=>S.panePos[a]).join(','));}
-  if(S.wedge)q.set('wedge','1');if(S.sep)q.set('sep',S.sep);if(S.opac<1)q.set('op',S.opac);if(!S.hem.L)q.set('hideL','1');if(!S.hem.R)q.set('hideR','1');
+  if(S.net)q.set('net',S.net);if(VIEW==='chord')q.set('view','chord');if(S.wedge)q.set('wedge','1');if(S.sep)q.set('sep',S.sep);if(S.opac<1)q.set('op',S.opac);if(!S.hem.L)q.set('hideL','1');if(!S.hem.R)q.set('hideR','1');
   const lh=lesionHash();if(lh)q.set('les',lh);if(S.tcol!=='tract')q.set('tcol',S.tcol);
   const c=camera.position;q.set('cam',[c.x,c.y,c.z].map(v=>v.toFixed(0)).join(','));
-  history.replaceState(null,'','#'+q.toString());recordHistory();$('#tabChord').href='index.html#lang='+lang+(document.documentElement.dataset.theme==='dark'?'&theme=dark':'');},250);}
+  history.replaceState(null,'','#'+q.toString());recordHistory();},250);}
 function loadHash(){
   const q=new URLSearchParams(location.hash.slice(1));
   if(q.get('lang')&&LANGS.includes(q.get('lang')))lang=q.get('lang');
@@ -488,6 +502,7 @@ function loadHash(){
   if(q.get('mode'))S.mode=q.get('mode');
   if(q.get('layer')==='subcort')S.layer='subcort';
   if(q.get('panes'))S.panes=q.get('panes').split('').filter(a=>'xyz'.includes(a));if(q.get('pp')){const v=q.get('pp').split(',').map(Number);if(v.length===3&&v.every(isFinite))S.panePos={x:v[0],y:v[1],z:v[2]};}
+  if(q.get('net')&&A.networks[q.get('net')])S.net=q.get('net');if(q.get('view')==='chord')START_VIEW='chord';
   if(q.get('wedge'))S.wedge=true;if(q.get('sep'))S.sep=+q.get('sep');if(q.get('op'))S.opac=+q.get('op');if(q.get('hideL'))S.hem.L=false;if(q.get('hideR'))S.hem.R=false;
   if(q.get('les'))lesionFromHash(q.get('les'));if(q.get('tcol'))S.tcol=q.get('tcol');
   if(q.get('cam')){const c=q.get('cam').split(',').map(Number);if(c.length===3&&c.every(isFinite))camera.position.set(...c);}
@@ -505,7 +520,7 @@ function applyLang(){
 // ---------- modals ----------
 function openModal(id){$('#'+id).classList.add('open');}
 $$('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');}));
-$('#srcBtn').onclick=()=>{$('#srcBox').innerHTML=`<h2>${esc(U('src_title'))}</h2>`+SRC_HTML[lang]+`<p><button class="btn2" onclick="this.closest('.modal').classList.remove('open')">${esc(U('close'))}</button></p>`;openModal('srcModal');};
+$('#srcBtn').onclick=()=>{$('#srcBox').innerHTML=sourcesHTML();openModal('srcModal');};
 function mappingRows(){return P.map((p,i)=>{const key=p.id.startsWith('M1_')?'M1_*':p.id.startsWith('S1_')?'S1_*':p.id;
   const vc=h=>{const d=H[h];let n=0;if(d)for(let k=0;k<d.n;k++)if(d.node[k]===i)n++;return n;};
   return [p.id,T(p.name),T(A.lobeNames[p.lobe]),(A.mapping.primary[key]||[]).join(' '),(A.mapping.secondary[p.id]||[]).join(' '),vc('L')+' / '+vc('R')];});}
@@ -516,7 +531,7 @@ $('#mapBtn').onclick=()=>{const rows=mappingRows();
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='correspondencia_nodos_HCP-MMP.csv';a.click();};
   openModal('mapModal');};
 $('#shareBtn').onclick=()=>{saveHash();setTimeout(()=>{const url=location.href;(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>{const b=$('#shareBtn');b.textContent=U('copied');setTimeout(()=>b.textContent=U('btn_share'),1500);}).catch(()=>prompt('URL',url));},300);};
-$('#themeBtn').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';applyTractFocus();saveHash();};
+$('#themeBtn').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';applyTractFocus();saveHash();chordSync();};
 
 // ---------- split view: 3D or orthogonal panes (axial / coronal / sagittal) ----------
 const PANE={follow:true,zoom:1},PCAM={},PORDER=['z','y','x'];
@@ -615,9 +630,64 @@ function updateUndoUI(){const u=$('#undoBtn'),r=$('#redoBtn');if(u)u.disabled=!H
 window.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey))return;const t=e.target;if(t&&(t.tagName==='INPUT'&&t.type==='search'||t.tagName==='TEXTAREA'))return;
   const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo();}else if((k==='z'&&e.shiftKey)||k==='y'){e.preventDefault();redo();}});
 
+// ---------- large-scale networks (from V23) ----------
+let NETSET=new Set(), VIEW='3d', START_VIEW=null;
+function networkHTML(k){const e=A.netEvid[k];
+  const chips=['L','R'].map(h=>`<div style="margin:4px 0"><b class="small">${esc(U(h==='L'?'left':'right'))}</b><br>`+A.networks[k].map(b=>`<span class="netchip" data-node="${b}_${h}">${esc(T(P[NIDX[b]].name))}</span>`).join('')+'</div>').join('');
+  return `<h2>${esc(T(A.networkNames[k]))}</h2><div class="sub">${esc(U('net_label'))}</div><p>${lvlBadge(e.l)}</p><p>${cite(T(e.txt))}</p>
+  <div class="kv"><div class="k">${esc(U('net_def'))}</div>${cite(A.evp.netDef[k]||'')}</div><h4>${esc(U('net_nodes'))}</h4>${chips}<div class="note">${esc((A.ui2[lang]||A.ui2.es).net_note||'')}</div>`;}
+// ---------- DES quick guide (shared with the chord diagram) ----------
+let guideSide='both';
+function openGuide(){const side=guideSide;
+  const lvlc=k=>(LVL[k]||{}).c||'#888';
+  const td=d=>`<td style="border-left:3px solid ${lvlc(d[2])}">${lvlBadge(d[2])}<br>${cite(T(d[0]))}</td><td>${cite(T(d[1]))}</td>`;
+  const head=`<tr><th>${esc(U('mx_tract'))}</th>${side!=='R'?`<th>${esc(U('mx_Lt'))}</th><th>${esc(U('mx_Lf'))}</th>`:''}${side!=='L'?`<th>${esc(U('mx_Rt'))}</th><th>${esc(U('mx_Rf'))}</th>`:''}</tr>`;
+  const body=ROWS.map(r=>`<tr><td><b>${esc(T(r.id))}</b><div class="small">${cite(T(r.anat))}</div></td>${side!=='R'?td(r.L):''}${side!=='L'?td(r.R):''}</tr>`).join('');
+  $('#guideBox').innerHTML=`<h2>${esc(U('guide_title'))}</h2><p class="small">${esc(U('guide_intro'))}</p>
+   <div class="row" style="gap:6px">${['both','L','R'].map(x=>`<button class="btn2 ${x===side?'on':''}" data-gs="${x}">${esc(U('mx_'+x))}</button>`).join('')}
+   <span class="small" style="margin-left:auto">${['D','P','N','H'].map(lvlBadge).join(' ')}</span></div>
+   <div style="overflow:auto;max-height:62vh;margin-top:8px"><table class="mx">${head}${body}</table></div>
+   <p><button class="btn2" onclick="this.closest('.modal').classList.remove('open')">${esc(U('close'))}</button></p>`;
+  $$('#guideBox [data-gs]').forEach(b=>b.onclick=()=>{guideSide=b.dataset.gs;openGuide();});
+  openModal('guideModal');}
+// ---------- sources, methods and evidence audit ----------
+function sourcesHTML(){
+  const refs=Object.keys(REFS).sort((a,b)=>a.localeCompare(b));
+  const item=k=>{const r=REFS[k];return `<p><a class="ref" href="${refUrl(r)}" target="_blank" rel="noopener"><b>${esc0(k)}</b></a> — ${esc0(r.t)}${r.doi?'. doi:'+esc0(r.doi):''}${r.pmid?'. PMID '+r.pmid:''}${r.note?` <span class="y">(${esc0(r.note)})</span>`:''}</p>`;};
+  const fixed=['fix1','fix2','fix3','fix4'].map(k=>(A.ui2[lang]||A.ui2.es)[k]).filter(Boolean);
+  return `<h2>${esc(U('src_title'))}</h2>
+  <h3>${esc(U('m_data'))}</h3>${SRC_HTML[lang]}
+  <h3>${esc(U('m_scale'))}</h3><p>${['D','P','N','H'].map(k=>lvlBadge(k)+' '+esc(U('scale_'+k))).join('<br>')}</p>
+  <h3>${esc(U('m_audit'))} (${A.evp.date})</h3><ul>${U('audit_items').split('|').map(x=>`<li>${esc(x.replace('{n}',A.evp.nV23).replace('{a}',A.evp.nAdd))}</li>`).join('')}${fixed.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>
+  <h3>${esc(U('m_bib'))} · ${refs.length}</h3><div class="bib">${refs.map(item).join('')}</div>
+  <h3>${esc(U('m_classic'))}</h3><div class="bib">${A.classic.map(c=>`<p>${esc0(c)}</p>`).join('')}</div>
+  <h3>${esc(U('m_limits'))}</h3><p>${esc(U('limits_txt'))}</p>
+  <h3>${esc(U('m_cite'))}</h3><p>${esc(U('cite_txt'))}</p>
+  <p><button class="btn2" onclick="this.closest('.modal').classList.remove('open')">${esc(U('close'))}</button></p>`;}
+// ---------- chord diagram (V23) embedded in the same page ----------
+let chordReady=false;
+function chordWin(){const f=$('#chordFrame');return f&&f.contentWindow;}
+function chordLoad(){const f=$('#chordFrame');if(f.dataset.loaded)return;f.dataset.loaded='1';
+  const bytes=Uint8Array.from(atob(V23_B64),c=>c.charCodeAt(0));f.srcdoc=new TextDecoder().decode(bytes);
+  f.onload=()=>{chordReady=true;chordSync();if(chordPending){const p=chordPending;chordPending=null;p();}};}
+let chordPending=null;
+function chordSync(){if(!chordReady)return;const w=chordWin();try{if(w.applyLanguage)w.applyLanguage(lang);if(w.__setTheme)w.__setTheme(document.documentElement.dataset.theme==='light'?'light':'dark');}catch(e){}}
+function setPage(v){VIEW=v;document.body.classList.toggle('view-chord',v==='chord');$('#tabChord').classList.toggle('active',v==='chord');$('#tab3d').classList.toggle('active',v==='3d');
+  if(v==='chord'){chordLoad();setTimeout(()=>{try{chordWin().__resize();}catch(e){}},50);}else setTimeout(resize,0);
+  document.title=U('title')+' - '+U(v==='chord'?'tab_chord':'tab_3d');saveHash();}
+function chordFocus(id){const go=()=>{try{chordWin().__focusNode(id);}catch(e){}};setPage('chord');if(chordReady)go();else chordPending=go;}
+window.__atlasGo=function(p){setPage('3d');
+  if(p.v23tract){const h=p.h||'L';const ids=(TRACT_MAP[p.v23tract]||[]).flatMap(b=>tractIdsFor(b,h));if(ids.length){if(S.layer!=='subcort')setLayer('subcort');selectTract(ids[0]);return;}}
+  if(p.node)selectNode(p.node);};
+
 // ---------- controls wiring ----------
 function wire(){
-  $('#langSel').onchange=e=>{lang=e.target.value;applyLang();};
+  $('#langSel').onchange=e=>{lang=e.target.value;applyLang();chordSync();};
+  const ns=$('#netSel');ns.innerHTML=`<option value="">${esc(U('net_none'))}</option>`+Object.keys(A.networks).map(k=>`<option value="${k}">${esc(T(A.networkNames[k]))}</option>`).join('');ns.value=S.net||'';
+  ns.onchange=e=>{S.net=e.target.value||null;NETSET=new Set(S.net?A.networks[S.net]:[]);if(S.net){S.sel=null;S.tract=null;hideAuto();}updateAll();};
+  $('#tabChord').onclick=()=>setPage('chord');$('#tab3d').onclick=()=>setPage('3d');
+  $('#expandBtn').onclick=()=>{$('#main').classList.toggle('expanded');setTimeout(resize,0);};
+  $('#guideBtn').onclick=openGuide;
   $('#search').oninput=renderNodeList;
   $$('#modeSeg button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.v;$$('#modeSeg button').forEach(x=>x.classList.toggle('on',x===b));recolor();saveHash();});
   $('#hemL').onchange=e=>{S.hem.L=e.target.checked;applyHem();saveHash();};$('#hemR').onchange=e=>{S.hem.R=e.target.checked;applyHem();saveHash();};
@@ -1020,14 +1090,14 @@ GZ.addEventListener('click',ev=>{const r=GZ.getBoundingClientRect(),x=ev.clientX
   for(let i=gzHit.length-1;i>=0;i--){const it=gzHit[i];if((it.x-x)**2+(it.y-y)**2<=13*13){setView(it.view);return;}}});
 
 // ---------- loop ----------
-function loop(){requestAnimationFrame(loop);if(S.panes.length){renderPanes();return;}controls.update();renderer.setScissorTest(false);renderer.clippingPlanes=[];renderer.render(scene,camera);placeLabels();drawGizmo();}
+function loop(){requestAnimationFrame(loop);if(VIEW==='chord')return;if(S.panes.length){renderPanes();return;}controls.update();renderer.setScissorTest(false);renderer.clippingPlanes=[];renderer.render(scene,camera);placeLabels();drawGizmo();}
 
 // ---------- boot ----------
 (async function(){
   const q=loadHash();
   $('#sep').value=S.sep;$('#opac').value=S.opac;$('#hemL').checked=S.hem.L;$('#hemR').checked=S.hem.R;
   $$('#modeSeg button').forEach(x=>x.classList.toggle('on',x.dataset.v===S.mode));
-  wire();resize();if(S.layer==='subcort'){S.connAnat=S.connFunc=false;$('#connAnat').checked=false;$('#connFunc').checked=false;if(!new URLSearchParams(location.hash.slice(1)).get('op'))S.opac=0.2;}else{S.connFunc=true;$('#connFunc').checked=true;}syncLayerUI();
+  NETSET=new Set(S.net?A.networks[S.net]:[]);wire();resize();if(S.layer==='subcort'){S.connAnat=S.connFunc=false;$('#connAnat').checked=false;$('#connFunc').checked=false;if(!new URLSearchParams(location.hash.slice(1)).get('op'))S.opac=0.2;}else{S.connFunc=true;$('#connFunc').checked=true;}syncLayerUI();
   try{const buf=await decode();buildBrain(buf);}catch(e){$('#loading').innerHTML='Error: '+esc(e.message);console.error(e);return;}
   applyHem();applySep();applyOpac();if(LS.on){LS.autoShow=!location.hash.includes('tracts=');}
   (q.get('tracts')||'').split(',').filter(id=>TRBYID[id]).forEach(id=>setTractVisible(id,true));
@@ -1037,7 +1107,8 @@ function loop(){requestAnimationFrame(loop);if(S.panes.length){renderPanes();ret
   updateAll();applyPanes();if(LS.on){lesionDo(true);}
   $('#loading').style.display='none';setTimeout(()=>{$('#hint').style.opacity='0';$('#hint').style.transition='opacity 1s';},6000);
   loop();
-  window.__atlas3d={S,H,LS,selectNode,selectTract,setView,applyClipping,recolor,placeAt,lesionDo,nudgeLesion,togglePane,undo,redo,pickCortexAt:(x,y)=>pickCortex({clientX:x,clientY:y}),getImpact:()=>IMPACT,dbg:{HIST:()=>HIST,X:()=>({TP,TPd,TOFF,TR,footprint,scaledRho,brainSide}),cam:()=>camera,hitLes:(x,y)=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=((x-r.left)/r.width)*2-1;mouse.y=-((y-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);lesMesh.updateMatrixWorld(true);return [ray.intersectObject(lesMesh,false).length,lesMesh.position.toArray().map(v=>+v.toFixed(1)),lesMesh.matrixWorld.elements.slice(12,15).map(v=>+v.toFixed(1)),ray.ray.origin.toArray().map(v=>+v.toFixed(0)),ray.ray.direction.toArray().map(v=>+v.toFixed(2)),lesGeo.boundingSphere&&lesGeo.boundingSphere.radius];},inLesion,inEdema,scaledRho,brainSide,lesionPixel,LG:()=>LG,MRI:()=>MRI}};
+  if(START_VIEW==='chord'||(START_VIEW===null&&/(\/|index\.html)$/.test(location.pathname)))setPage('chord');
+  window.__atlas3d={S,H,LS,selectNode,selectTract,setView,setPage,applyClipping,recolor,placeAt,lesionDo,nudgeLesion,togglePane,undo,redo,pickCortexAt:(x,y)=>pickCortex({clientX:x,clientY:y}),getImpact:()=>IMPACT,dbg:{HIST:()=>HIST,X:()=>({TP,TPd,TOFF,TR,footprint,scaledRho,brainSide}),cam:()=>camera,hitLes:(x,y)=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=((x-r.left)/r.width)*2-1;mouse.y=-((y-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);lesMesh.updateMatrixWorld(true);return [ray.intersectObject(lesMesh,false).length,lesMesh.position.toArray().map(v=>+v.toFixed(1)),lesMesh.matrixWorld.elements.slice(12,15).map(v=>+v.toFixed(1)),ray.ray.origin.toArray().map(v=>+v.toFixed(0)),ray.ray.direction.toArray().map(v=>+v.toFixed(2)),lesGeo.boundingSphere&&lesGeo.boundingSphere.radius];},inLesion,inEdema,scaledRho,brainSide,lesionPixel,LG:()=>LG,MRI:()=>MRI}};
   window.addEventListener('hashchange',()=>location.reload());
 })();
 })();
