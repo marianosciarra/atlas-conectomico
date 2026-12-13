@@ -579,7 +579,8 @@ function renderTractList(){
       html+=`<div class="titem"><span class="sw" style="background:${BCOL[b]}"></span><span class="nm" data-tsel="${hs[0]==='C'?b:b+'_L'}">${esc(BN(b))}</span><span class="chk">`+
       hs.map(h=>{const id=h==='C'?b:b+'_'+h;return `<button data-t="${id}" class="${S.shown.has(id)?'on':''}">${h==='C'?'●':U(h==='L'?'left':'right')[0]}</button>`;}).join('')+`</span></div>`;});});
   $('#tractList').innerHTML=html;
-  $$('#tractList [data-t]').forEach(e=>e.onclick=()=>{const id=e.dataset.t;S.auto.delete(id);setTractVisible(id,!S.shown.has(id));e.classList.toggle('on',S.shown.has(id));applyClipping();saveHash();});
+  // list toggles only show/hide (all in full colour); focusing one tract is done by clicking it in 3D or on its name
+  $$('#tractList [data-t]').forEach(e=>e.onclick=()=>{const id=e.dataset.t;S.auto.delete(id);setTractVisible(id,!S.shown.has(id));e.classList.toggle('on',S.shown.has(id));if(S.tract){S.tract=null;S.more=false;}updateAll();applyClipping();});
   $$('#tractList [data-tsel]').forEach(e=>e.onclick=()=>selectTract(e.dataset.tsel));
 }
 function drawLegend(ci,tn){
