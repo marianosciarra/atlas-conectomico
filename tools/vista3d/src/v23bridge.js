@@ -47,7 +47,7 @@
     if(!edge.isFunctional){const s=nodes.find(n=>n.id===edge.source);card.insertAdjacentHTML('beforeend',goBtn({v23tract:edge.tract,h:s?s.hemisphere:'L',node:edge.source}));}
     wire();};
   // --- "Representar en vista 3D": appears only once something is selected or filtered ---
-  const REP={es:'🧠 Representar en vista 3D',en:'🧠 Show in the 3D view',fr:'🧠 Représenter en vue 3D',pt:'🧠 Representar na vista 3D',de:'🧠 In der 3D-Ansicht darstellen'};
+  const REP={es:'Representar en vista 3D',en:'Show in the 3D view',fr:'Représenter en vue 3D',pt:'Representar na vista 3D',de:'In der 3D-Ansicht darstellen'};
   function repPayload(){
     if(pinned&&pinned.type==='node')return {node:pinned.data.id};
     if(pinned&&pinned.type==='edge'){const e=pinned.data;return e.isFunctional?{node:e.source}:{v23tract:e.tract,h:(nodes.find(n=>n.id===e.source)||{}).hemisphere||'L',node:e.source};}

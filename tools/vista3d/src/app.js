@@ -613,14 +613,17 @@ function applyOpac(){const o=S.opac;for(const h of ['L','R']){if(!H[h])continue;
 // ---------- hash state ----------
 let hashT=null;
 function saveHash(){clearTimeout(hashT);hashT=setTimeout(()=>{
+  const q=hashParams();
+  try{history.replaceState(null,'','#'+q.toString());}catch(e){}recordHistory();},250);}
+function hashParams(){
   const q=new URLSearchParams();q.set('lang',lang);if(S.sel)q.set('node',S.sel);if(S.tract)q.set('tract',S.tract);if(S.shown.size)q.set('tracts',[...S.shown].join(','));
   if(S.mode!=='lobes')q.set('mode',S.mode);if(S.layer!=='cortex')q.set('layer',S.layer);if(S.panes.length){q.set('panes',S.panes.join(''));q.set('pp',['x','y','z'].map(a=>S.panePos[a]).join(','));}
   if(S.net)q.set('net',S.net);if(VIEW==='chord')q.set('view','chord');if(S.wedge)q.set('wedge','1');if(S.sep)q.set('sep',S.sep);if(S.opac<1)q.set('op',S.opac);if(!S.hem.L)q.set('hideL','1');if(!S.hem.R)q.set('hideR','1');
   const lh=lesionHash();if(lh)q.set('les',lh);if(S.tcol!=='tract')q.set('tcol',S.tcol);
   const c=camera.position;q.set('cam',[c.x,c.y,c.z].map(v=>v.toFixed(0)).join(','));
-  try{history.replaceState(null,'','#'+q.toString());}catch(e){}recordHistory();},250);}
+  return q;}
 function loadHash(){
-  const q=new URLSearchParams(location.hash.slice(1));
+  const q=new URLSearchParams(location.hash.length>1?location.hash.slice(1):(window.__PLAN&&window.__PLAN.hash)||'');
   if(q.get('lang')&&LANGS.includes(q.get('lang')))lang=q.get('lang');
   if(q.get('theme')==='light')document.documentElement.dataset.theme='light';
   if(q.get('mode'))S.mode=q.get('mode');
@@ -748,8 +751,8 @@ function applyState(st){
   syncLesionInputs();lesionDo(true);applyPanes();updateAll();renderTractList();
   setTimeout(()=>{HIST.mute--;const s2=snapState();HIST.cur={st:s2,sg:sigOf(s2)};updateUndoUI();},400);
 }
-function undo(){if(!HIST.undo.length||HIST.mute)return;HIST.redo.push(HIST.cur);const p=HIST.undo.pop();applyState(p.st);updateUndoUI();}
-function redo(){if(!HIST.redo.length||HIST.mute)return;HIST.undo.push(HIST.cur);const p=HIST.redo.pop();applyState(p.st);updateUndoUI();}
+function undo(){if(READONLY||!HIST.undo.length||HIST.mute)return;HIST.redo.push(HIST.cur);const p=HIST.undo.pop();applyState(p.st);updateUndoUI();}
+function redo(){if(READONLY||!HIST.redo.length||HIST.mute)return;HIST.undo.push(HIST.cur);const p=HIST.redo.pop();applyState(p.st);updateUndoUI();}
 function updateUndoUI(){const u=$('#undoBtn'),r=$('#redoBtn');if(u)u.disabled=!HIST.undo.length;if(r)r.disabled=!HIST.redo.length;}
 window.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey))return;const t=e.target;if(t&&(t.tagName==='INPUT'&&t.type==='search'||t.tagName==='TEXTAREA'))return;
   const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo();}else if((k==='z'&&e.shiftKey)||k==='y'){e.preventDefault();redo();}});
@@ -813,6 +816,39 @@ window.__atlasGo=function(p){setPage('3d');
   if(p.v23tract){const h=p.h||'L';const ids=(TRACT_MAP[p.v23tract]||[]).flatMap(b=>tractIdsFor(b,h));if(ids.length){if(S.layer!=='subcort')setLayer('subcort');selectTract(ids[0]);return;}}
   if(p.node)selectNode(p.node);};
 
+// ---------- saved planning: download as a self-contained .html, reopen read-only or editable ----------
+let READONLY=false;
+const fileSafe=n=>(n||'').normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()||'Planificacion';
+function buildPlanHTML(name){
+  const plan={v:1,name,date:new Date().toISOString(),hash:hashParams().toString(),state:snapState(),theme:document.documentElement.dataset.theme||'dark',lang};
+  const planTag='<script id="__plan">window.__PLAN='+JSON.stringify(plan).replace(/</g,'\\u003c')+';<\/script>';
+  const scripts=[...document.querySelectorAll('script')].filter(x=>x.id!=='__plan').map(x=>x.outerHTML).join('\n');
+  return STATIC0.replace('</head>',planTag+'</head>')+scripts+'\n</body>\n</html>\n';}
+function openDownload(){
+  const P0=window.__PLAN;const d=new Date();const def=(P0&&P0.name)||(U('plan_default')+' '+d.toISOString().slice(0,10));
+  $('#dlBox').innerHTML=`<h2>${esc(U('dl_title'))}</h2><p class="small">${esc(U('dl_intro'))}</p>
+    <label class="small" for="dlName">${esc(U('dl_name'))}</label><input id="dlName" type="text" style="width:100%;margin:6px 0 12px;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:14px">
+    <p style="display:flex;gap:8px"><button class="btn2 on" id="dlGo">${esc(U('dl_go'))}</button><button class="btn2" onclick="this.closest('.modal').classList.remove('open')">${esc(U('close'))}</button></p>`;
+  const inp=$('#dlName');inp.value=def;openModal('dlModal');setTimeout(()=>{inp.focus();inp.select();},50);
+  const go=()=>{const nm=inp.value.trim()||def;const html=buildPlanHTML(nm);const blob=new Blob([html],{type:'text/html'});const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download=fileSafe(nm)+'.html';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);
+    if(window.__PLAN)window.__PLAN.name=nm;renderPlanBar();$('#dlModal').classList.remove('open');};
+  $('#dlGo').onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go();};}
+function setReadonly(on){READONLY=on;document.body.classList.toggle('readonly',on);if(on){LS.locked=true;LS.placing=false;$('#cfgPanel').classList.remove('open');}else LS.locked=!!(window.__PLAN&&window.__PLAN.state&&window.__PLAN.state.LS&&window.__PLAN.state.LS.locked);
+  updateLesionUI();renderPlanBar();}
+function renderPlanBar(){const b=$('#planBar');const P0=window.__PLAN;if(!P0){b.style.display='none';return;}
+  const dt=new Date(P0.date);b.style.display='flex';
+  b.innerHTML=`<span>📋 <b>${esc(P0.name)}</b> · ${dt.toLocaleDateString()} · ${esc(U(READONLY?'plan_ro':'plan_ed'))}</span>${READONLY?`<button class="btn2" id="planEdit">${esc(U('plan_edit'))}</button>`:''}`;
+  const e=$('#planEdit');if(e)e.onclick=()=>setReadonly(false);}
+function openPlan(){const P0=window.__PLAN;
+  try{if(P0.state)applyState(P0.state);}catch(e){}
+  if(P0.theme)document.documentElement.dataset.theme=P0.theme;
+  $('#planBox').innerHTML=`<h2>${esc(P0.name)}</h2><p class="small">${esc(U('plan_saved'))} ${new Date(P0.date).toLocaleString()}</p><p>${esc(U('plan_ask'))}</p>
+    <p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn2 on" id="planRO">${esc(U('plan_view'))}</button><button class="btn2" id="planED">${esc(U('plan_edit'))}</button></p><p class="small">${esc(U('plan_note'))}</p>`;
+  openModal('planModal');setReadonly(true);
+  $('#planRO').onclick=()=>{setReadonly(true);$('#planModal').classList.remove('open');};
+  $('#planED').onclick=()=>{setReadonly(false);$('#planModal').classList.remove('open');};}
+
 // ---------- controls wiring ----------
 function wire(){
   $('#langSel').onchange=e=>{lang=e.target.value;applyLang();chordSync();};
@@ -821,6 +857,7 @@ function wire(){
   $('#tabChord').onclick=()=>setPage('chord');$('#tab3d').onclick=()=>setPage('3d');
   $('#expandBtn').onclick=()=>{$('#main').classList.toggle('expanded');setTimeout(resize,0);};
   $('#guideBtn').onclick=openGuide;
+  $('#dlBtn').onclick=()=>{if(!READONLY)openDownload();};
   $('#search').oninput=renderNodeList;
   $$('#modeSeg button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.v;$$('#modeSeg button').forEach(x=>x.classList.toggle('on',x===b));recolor();saveHash();});
   $('#hemL').onchange=e=>{S.hem.L=e.target.checked;applyHem();saveHash();};$('#hemR').onchange=e=>{S.hem.R=e.target.checked;applyHem();saveHash();};
@@ -1086,7 +1123,7 @@ function sampleV(p,V,o,nx,ny,nz){const i=Math.round(p[0]-o[0]),j=Math.round(p[1]
 function smoothNormal(h,vi){const d=H[h],p=d.pos0,nrm=d.g.attributes.normal.array;const x=p[3*vi],y=p[3*vi+1],z=p[3*vi+2];const n=new V3();
   for(let i=0;i<d.n;i++){const dx=p[3*i]-x,dy=p[3*i+1]-y,dz=p[3*i+2]-z;if(dx*dx+dy*dy+dz*dz<225)n.x+=nrm[3*i],n.y+=nrm[3*i+1],n.z+=nrm[3*i+2];}
   n.normalize();const out=new V3(x,y,z).sub(new V3(h==='L'?-30:30,-18,15)).normalize();if(n.dot(out)<0)n.negate();if(n.lengthSq()<0.5)n.copy(out);return n;}
-function startPlacing(){if(LS.locked)return;LS.placing=true;LS.wasOn=LS.on;LS.on=false;lesionDo(false);renderer.domElement.style.cursor='crosshair';updateLesionUI();}
+function startPlacing(){if(LS.locked||READONLY)return;LS.placing=true;LS.wasOn=LS.on;LS.on=false;lesionDo(false);renderer.domElement.style.cursor='crosshair';updateLesionUI();}
 function placeAt(p){
   if(!p||p.tract||p.node===undefined)return;
   const d=H[p.h];LS.p0=new V3(d.pos0[3*p.v],d.pos0[3*p.v+1],d.pos0[3*p.v+2]);LS.n=smoothNormal(p.h,p.v);
@@ -1243,5 +1280,6 @@ function loop(){requestAnimationFrame(loop);if(VIEW==='chord')return;tickFlows()
   if(START_VIEW==='chord'||(START_VIEW===null&&/(\/|index\.html)$/.test(location.pathname)))setPage('chord');
   window.__atlas3d={S,H,LS,selectNode,selectTract,setView,setPage,applyClipping,recolor,placeAt,lesionDo,nudgeLesion,togglePane,undo,redo,pickCortexAt:(x,y)=>pickCortex({clientX:x,clientY:y}),getImpact:()=>IMPACT,dbg:{arcHits,HIST:()=>HIST,X:()=>({TP,TPd,TOFF,TR,footprint,scaledRho,brainSide}),cam:()=>camera,hitLes:(x,y)=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=((x-r.left)/r.width)*2-1;mouse.y=-((y-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);lesMesh.updateMatrixWorld(true);return [ray.intersectObject(lesMesh,false).length,lesMesh.position.toArray().map(v=>+v.toFixed(1)),lesMesh.matrixWorld.elements.slice(12,15).map(v=>+v.toFixed(1)),ray.ray.origin.toArray().map(v=>+v.toFixed(0)),ray.ray.direction.toArray().map(v=>+v.toFixed(2)),lesGeo.boundingSphere&&lesGeo.boundingSphere.radius];},inLesion,inEdema,scaledRho,brainSide,lesionPixel,LG:()=>LG,MRI:()=>MRI}};
   window.addEventListener('hashchange',()=>location.reload());
+  if(window.__PLAN)openPlan();
 })();
 })();

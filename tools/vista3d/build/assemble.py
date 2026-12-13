@@ -58,6 +58,7 @@ three=open(J+'three/build/three.min.js').read(); orbit=open(J+'three/examples/js
 b64=base64.b64encode(open('/tmp/v3d/build/data.bin.gz','rb').read()).decode()
 S='/tmp/v3d/src/'
 html=open(S+'head.html').read()+open(S+'body.html').read()
+STATIC0=html
 html+='<script>\n'+three+'\n</script>\n<script>\n'+orbit+'\n</script>\n<script>\n'+ff+'\n</script>\n'
 html+='<script>\nconst ATLAS='+json.dumps(atlas,ensure_ascii=False,separators=(',',':'))+';\nconst MANIFEST='+json.dumps(man,separators=(',',':'))+';\nconst DATA_B64="'+b64+'";\n</script>\n'
 V=open('/tmp/v3d/v23/v23_original.html',encoding='utf-8').read()
@@ -69,6 +70,7 @@ _a,_b,_c=V.rpartition('</body>');V=_a+'<script>const __EVP='+json.dumps(inj,ensu
 V=V.replace('<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></script>','<script>'+ech+'</script>',1)
 
 html+='<script>const V23_B64="'+base64.b64encode(V.encode('utf-8')).decode()+'";</script>\n'
+html+='<script>const STATIC0='+json.dumps(STATIC0,ensure_ascii=False).replace('</','<\\/')+';</script>\n'
 html+='<script>\n'+open(S+'i18n.js').read()+'\n'+open(S+'app.js').read()+'\n</script>\n</body>\n</html>\n'
 html=html.replace('</script>\n<script>\n'+orbit,'</script>\n<script>\n'+orbit)  # no-op
 open('/tmp/v3d/vista3d.html','w').write(html)

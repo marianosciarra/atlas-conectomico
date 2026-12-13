@@ -116,6 +116,10 @@ details.dd[open]>summary::before{content:"▾ "}
 #paneOv .pt{position:absolute;left:50%;transform:translateX(-50%);top:56px;font-size:12px;font-weight:600;color:var(--text);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:3px 9px;border-radius:12px;white-space:nowrap}
 #paneOv input{position:absolute;left:10%;width:80%;bottom:14px;pointer-events:auto;accent-color:var(--accent)}
 .sbtn:disabled{opacity:.35;cursor:default}
+#planBar{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;z-index:7;display:none;gap:10px;align-items:center;padding:6px 8px 6px 14px;border-radius:20px;font-size:12.5px;
+ background:color-mix(in srgb,var(--panel) 85%,transparent);border:1px solid var(--border);backdrop-filter:blur(6px)}
+body.readonly #secLes,body.readonly #advBtn,body.readonly #cfgPanel{pointer-events:none;opacity:.45}
+body.readonly #undoBtn,body.readonly #redoBtn,body.readonly #resetBtn,body.readonly .ro-hide{display:none}
 #quick{position:absolute;right:12px;top:56px;width:300px;max-height:calc(100% - 140px);overflow:auto;z-index:7;display:none;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--border) 70%,transparent);
  background:color-mix(in srgb,var(--panel) 78%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 8px 28px rgba(0,0,0,.35);font-size:12.6px;line-height:1.42}
 #quick.open{display:block}#quick .qh{font-size:15px;margin-right:18px}#quick .qh .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:1px}
