@@ -205,7 +205,7 @@ function nodeBundles(id){ // tract ids relevant to a node
 // ---------- arcs + labels ----------
 function centroid(id){const h=hemiOf(id),c=M[h+'_centroids'][baseOf(id)];if(!c)return null;const v=new THREE.Vector3(c[0],c[1],c[2]);if(LG){const o=new Float32Array(3);deformPoint(c[0],c[1],c[2],o,0);v.set(o[0],o[1],o[2]);}v.x+=(h==='L'?-1:1)*S.sep;return v;}
 let labelItems=[];
-function clearArcs(){while(arcGroup.children.length){const o=arcGroup.children.pop();o.geometry&&o.geometry.dispose();}}
+function clearArcs(){FLOWS.length=0;while(arcGroup.children.length){const o=arcGroup.children.pop();o.geometry&&o.geometry.dispose();}}
 function buildArcs(){
   clearArcs();labelItems=[];
   if(!S.sel&&!S.tract&&!S.net){if(LG&&LS.onlyComp&&COMP&&S.layer!=='cortex'){COMP.slice(0,Math.min(8,LS.compN||8)).forEach(c=>{if(c.pt)labelItems.push({text:BN(c.b)+(c.h==='C'?'':' '+U(c.h==='L'?'left':'right')[0])+' · '+Math.max(1,Math.round(100*c.frac))+'%',p:c.pt,h:c.h,tract:true});});}renderLabels();return;}
@@ -220,8 +220,7 @@ function buildArcs(){
       const curve=arcCurve(a,b);
       const col=isF?new THREE.Color('#9aa0a6'):new THREE.Color(BCOL[(TRACT_MAP[trs[0]]||[])[0]]||(trs[0]==='Fibras en U'?'#ffd180':'#e8eaed'));
       if(S.connAnat||isF){
-        if(isF){const g=new THREE.BufferGeometry().setFromPoints(curve.getPoints(80));const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:col,dashSize:2.5,gapSize:2,transparent:true,opacity:0.8}));l.computeLineDistances();l.userData.curve=curve;arcGroup.add(l);}
-        else{const g=new THREE.TubeGeometry(curve,80,0.55,6,false);const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:col}));m.userData.curve=curve;arcGroup.add(m);}
+        addFlow(curve,col,isF);
       }
       const sp=new THREE.Mesh(sph,new THREE.MeshBasicMaterial({color:isF?0x9aa0a6:nodeCol[NIDX[baseOf(o)]]}));sp.position.copy(b);arcGroup.add(sp);
     }));
@@ -279,30 +278,47 @@ function surfNormal(p){const key=p.x.toFixed(1)+','+p.y.toFixed(1)+','+p.z.toFix
     for(let i=0;i<d.n;i++){const dx=P0[3*i]+sx-p.x,dy=P0[3*i+1]-p.y,dz=P0[3*i+2]-p.z;if(dx*dx+dy*dy+dz*dz<36)m.x+=nr[3*i],m.y+=nr[3*i+1],m.z+=nr[3*i+2];}
     if(m.lengthSq()>1e-6){m.normalize();if(m.dot(rad)<-0.2)m.negate();n=m;}}
   NRM.set(key,n);return n.clone();}
-// ballistic arc ("cannon shot"): each end is launched out of the cortex (surface normal tilted towards a common
-// "up" direction) and the two launches meet in one smooth, symmetric parabola-like cubic Bézier.
-// Among a few "up" directions we keep the lowest shot whose whole path stays clear of the cortex.
+// ballistic arc ("cannon shot"): a true parabola (quadratic Bézier, so it can never loop) from node A to node B.
+// We try a few launch planes and keep the lowest apex that clears the cortex; the apex is capped so that
+// short connections are not drawn as needle-sharp spikes.
 function arcCurve(a,b){
   if(!ENV.tab)buildEnvelope();if(!OCC.g)buildOcc();
-  const d=a.distanceTo(b),mid=a.clone().add(b).multiplyScalar(0.5);
+  const d=a.distanceTo(b),mid=a.clone().add(b).multiplyScalar(0.5),ch=b.clone().sub(a).normalize();
   const inter=Math.sign(a.x)!==Math.sign(b.x)&&Math.abs(a.x-b.x)>8;
   const nA=surfNormal(a),nB=surfNormal(b),radM=mid.clone().sub(ENV.c).normalize(),Z=new THREE.Vector3(0,0,1);
-  const cands=inter?[new THREE.Vector3(0,0.15,1),new THREE.Vector3(0,-0.2,1),radM.clone().add(Z.clone().multiplyScalar(1.5))]
-                   :[nA.clone().add(nB),radM.clone(),nA.clone().add(nB).normalize().add(radM),radM.clone().add(Z.clone().multiplyScalar(0.8))];
-  const P=new THREE.Vector3(),SMP=64,cv=new THREE.CubicBezierCurve3(a.clone(),new THREE.Vector3(),new THREE.Vector3(),b.clone());
-  const setShot=(U,k,w)=>{const dA=nA.clone().multiplyScalar(inter?0.6:1).addScaledVector(U,w).normalize(),dB=nB.clone().multiplyScalar(inter?0.6:1).addScaledVector(U,w).normalize();
-    // never launch away from the target (that is what produces loops): keep a small forward component
-    const ch=b.clone().sub(a).normalize(),fa=dA.dot(ch),fb=-dB.dot(ch);if(fa<0.15)dA.addScaledVector(ch,0.15-fa).normalize();if(fb<0.15)dB.addScaledVector(ch,-(0.15-fb)).normalize();
-    cv.v1.copy(a).addScaledVector(dA,k);cv.v2.copy(b).addScaledVector(dB,k);};
-  const clear=()=>{for(let i=1;i<SMP;i++){cv.getPoint(i/SMP,P);if(P.distanceTo(a)<6||P.distanceTo(b)<6)continue;if(occS(P))return false;}return true;};
+  const cands=inter?[new THREE.Vector3(0,0.15,1),new THREE.Vector3(0,-0.2,1),radM.clone().add(Z.clone().multiplyScalar(1.5)),radM.clone()]
+                   :[nA.clone().add(nB),radM.clone(),nA.clone().add(nB).normalize().add(radM),radM.clone().add(Z.clone().multiplyScalar(0.8)),radM.clone().add(Z.clone().multiplyScalar(2))];
+  const P=new THREE.Vector3(),SMP=48,hMin=Math.max(6,0.16*d),hMax=Math.min(0.5*d+(inter?30:18),1.1*d+8);
+  const hits=(U,h)=>{let n=0;for(let i=1;i<SMP;i++){const t=i/SMP;P.copy(a).lerp(b,t).addScaledVector(U,4*h*t*(1-t));if(P.distanceTo(a)<6||P.distanceTo(b)<6)continue;if(occS(P))n++;}return n;};
   let best=null;
-  for(const c0 of cands){if(c0.lengthSq()<1e-4)continue;const U=c0.clone().normalize();const pen=U.z<0?60*(-U.z):0;
-    for(const w of [1,1.8]){
-      for(let k=Math.max(12,0.35*d);k<=1.3*d+90;k+=4){setShot(U,k,w);if(clear()){const sc=k+pen+(w>1?6:0);if(!best||sc<best.sc)best={U,k,w,sc};break;}}}}
-  if(!best)best={U:(inter?Z:radM).clone(),k:0.8*d+60,w:1};
-  setShot(best.U,best.k+5,best.w);
-  return new THREE.CubicBezierCurve3(cv.v0.clone(),cv.v1.clone(),cv.v2.clone(),cv.v3.clone());
+  for(const c0 of cands){const U=c0.clone().addScaledVector(ch,-c0.dot(ch));if(U.lengthSq()<1e-4)continue;U.normalize();
+    const pen=U.z<0?25*(-U.z):0;
+    for(let h=hMin;h<=hMax;h+=2){const n=hits(U,h);const sc=n*1000+h+pen;if(!best||sc<best.sc)best={U,h,sc};if(n===0)break;}}
+  const h=best.h+(best.sc<1000?3:0);
+  return new THREE.QuadraticBezierCurve3(a.clone(),mid.clone().addScaledVector(best.U,2*h),b.clone());
 }
+// ---------- "dynamic connection": projectiles travelling along each arc ----------
+const FLOWS=[];let FLOW_T=performance.now();
+const DOT_TEX=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');const gr=g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.45,'rgba(255,255,255,0.85)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);})();
+function addFlow(curve,col,isF){
+  const len=curve.getLength(),gap=isF?11:8,TR=5,n=Math.max(2,Math.round(len/gap));
+  const pos=new Float32Array(n*TR*3),clr=new Float32Array(n*TR*3);
+  for(let i=0;i<n;i++)for(let k=0;k<TR;k++){const f=Math.pow(1-k/TR,1.6)*(isF?0.7:1);const j=(i*TR+k)*3;clr[j]=col.r*f;clr[j+1]=col.g*f;clr[j+2]=col.b*f;}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(clr,3));
+  const m=new THREE.PointsMaterial({size:isF?3.0:4.2,map:DOT_TEX,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true});
+  const pts=new THREE.Points(g,m);pts.frustumCulled=false;pts.userData.curve=curve;arcGroup.add(pts);
+  // faint trajectory so the path can still be read when the projectiles are between nodes
+  const lg=new THREE.BufferGeometry().setFromPoints(curve.getPoints(60));
+  const ln=new THREE.Line(lg,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:isF?0.12:0.22,depthWrite:false}));arcGroup.add(ln);
+  FLOWS.push({curve,pts,n,TR,len,speed:isF?22:34,ph:Math.random()});
+  updateFlow(FLOWS[FLOWS.length-1],0);}
+const _fp=new THREE.Vector3();
+function updateFlow(f,t){const a=f.pts.geometry.attributes.position.array,trail=1.3/f.len;
+  for(let i=0;i<f.n;i++){const u0=((i/f.n)+f.ph+t*f.speed/f.len)%1;
+    for(let k=0;k<f.TR;k++){let u=u0-k*trail;if(u<0)u+=1;f.curve.getPointAt(u,_fp);const j=(i*f.TR+k)*3;a[j]=_fp.x;a[j+1]=_fp.y;a[j+2]=_fp.z;}}
+  f.pts.geometry.attributes.position.needsUpdate=true;}
+function tickFlows(){if(!FLOWS.length)return;const t=(performance.now()-FLOW_T)/1000;for(const f of FLOWS)if(f.pts.parent)updateFlow(f,t);}
 // count arc samples that intersect the cortex (debug / test)
 function arcHits(){let h=0,t=0;const bins=new Array(10).fill(0);(arcGroup?arcGroup.children:[]).forEach(m=>{const cv=m.userData&&m.userData.curve;if(!cv)return;const pts=cv.getSpacedPoints(120);const a0=pts[0],b0=pts[120];pts.forEach((p,i)=>{if(p.distanceTo(a0)<7||p.distanceTo(b0)<7)return;t++;if(occS(p)){h++;bins[Math.min(9,Math.floor(i/12))]++;}});});return [h,t,bins];}
 
@@ -521,7 +537,7 @@ function saveHash(){clearTimeout(hashT);hashT=setTimeout(()=>{
   if(S.net)q.set('net',S.net);if(VIEW==='chord')q.set('view','chord');if(S.wedge)q.set('wedge','1');if(S.sep)q.set('sep',S.sep);if(S.opac<1)q.set('op',S.opac);if(!S.hem.L)q.set('hideL','1');if(!S.hem.R)q.set('hideR','1');
   const lh=lesionHash();if(lh)q.set('les',lh);if(S.tcol!=='tract')q.set('tcol',S.tcol);
   const c=camera.position;q.set('cam',[c.x,c.y,c.z].map(v=>v.toFixed(0)).join(','));
-  history.replaceState(null,'','#'+q.toString());recordHistory();},250);}
+  try{history.replaceState(null,'','#'+q.toString());}catch(e){}recordHistory();},250);}
 function loadHash(){
   const q=new URLSearchParams(location.hash.slice(1));
   if(q.get('lang')&&LANGS.includes(q.get('lang')))lang=q.get('lang');
@@ -1117,7 +1133,7 @@ GZ.addEventListener('click',ev=>{const r=GZ.getBoundingClientRect(),x=ev.clientX
   for(let i=gzHit.length-1;i>=0;i--){const it=gzHit[i];if((it.x-x)**2+(it.y-y)**2<=13*13){setView(it.view);return;}}});
 
 // ---------- loop ----------
-function loop(){requestAnimationFrame(loop);if(VIEW==='chord')return;if(S.panes.length){renderPanes();return;}controls.update();renderer.setScissorTest(false);renderer.clippingPlanes=[];renderer.render(scene,camera);placeLabels();drawGizmo();}
+function loop(){requestAnimationFrame(loop);if(VIEW==='chord')return;tickFlows();if(S.panes.length){renderPanes();return;}controls.update();renderer.setScissorTest(false);renderer.clippingPlanes=[];renderer.render(scene,camera);placeLabels();drawGizmo();}
 
 // ---------- boot ----------
 (async function(){
