@@ -220,8 +220,8 @@ function buildArcs(){
       const curve=arcCurve(a,b);
       const col=isF?new THREE.Color('#9aa0a6'):new THREE.Color(BCOL[(TRACT_MAP[trs[0]]||[])[0]]||(trs[0]==='Fibras en U'?'#ffd180':'#e8eaed'));
       if(S.connAnat||isF){
-        if(isF){const g=new THREE.BufferGeometry().setFromPoints(curve.getPoints(80));const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:col,dashSize:2.5,gapSize:2,transparent:true,opacity:0.8}));l.computeLineDistances();arcGroup.add(l);}
-        else{const g=new THREE.TubeGeometry(curve,80,0.55,6,false);arcGroup.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:col})));}
+        if(isF){const g=new THREE.BufferGeometry().setFromPoints(curve.getPoints(80));const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:col,dashSize:2.5,gapSize:2,transparent:true,opacity:0.8}));l.computeLineDistances();l.userData.curve=curve;arcGroup.add(l);}
+        else{const g=new THREE.TubeGeometry(curve,80,0.55,6,false);const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:col}));m.userData.curve=curve;arcGroup.add(m);}
       }
       const sp=new THREE.Mesh(sph,new THREE.MeshBasicMaterial({color:isF?0x9aa0a6:nodeCol[NIDX[baseOf(o)]]}));sp.position.copy(b);arcGroup.add(sp);
     }));
@@ -260,24 +260,63 @@ function envR(dir){const {NA,NE}=ENV,T=ENV.tab;let fa=(Math.atan2(dir.y,dir.x)/(
   fe=Math.max(0,Math.min(NE-1.001,fe));const a0=Math.floor(fa),e0=Math.floor(fe),ta=fa-a0,te=fe-e0;const g=(e,a)=>T[e*NA+((a%NA)+NA)%NA];
   return (g(e0,a0)*(1-ta)+g(e0,a0+1)*ta)*(1-te)+(g(e0+1,a0)*(1-ta)+g(e0+1,a0+1)*ta)*te;}
 function slerpDir(u,v,t){const ang=u.angleTo(v);if(ang<1e-4)return u.clone();const sa=Math.sin((1-t)*ang)/Math.sin(ang),sb=Math.sin(t*ang)/Math.sin(ang);return u.clone().multiplyScalar(sa).add(v.clone().multiplyScalar(sb)).normalize();}
-function arcCurve(a,b){
-  if(!ENV.tab)buildEnvelope();const c=ENV.c;
+// occupancy grid of the cortical surface (2 mm voxels) used to keep arcs off the gyri
+const OCC={v:2,g:null};
+function buildOcc(){let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+  for(const h of ['L','R']){const d=H[h];if(!d)continue;const p=d.pos0;for(let i=0;i<d.n;i++)for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],p[3*i+k]);mx[k]=Math.max(mx[k],p[3*i+k]);}}
+  const v=OCC.v;mn=mn.map(x=>x-6);const n=mx.map((x,k)=>Math.ceil((x+6-mn[k])/v)+1);const g=new Uint8Array(n[0]*n[1]*n[2]);
+  for(const h of ['L','R']){const d=H[h];if(!d)continue;const p=d.pos0;for(let i=0;i<d.n;i++){const ix=Math.round((p[3*i]-mn[0])/v),iy=Math.round((p[3*i+1]-mn[1])/v),iz=Math.round((p[3*i+2]-mn[2])/v);
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++){const x=ix+a,y=iy+b,z=iz+c;if(x>=0&&y>=0&&z>=0&&x<n[0]&&y<n[1]&&z<n[2])g[(z*n[1]+y)*n[0]+x]=1;}}}
+  OCC.g=g;OCC.mn=mn;OCC.n=n;}
+function occAt(p){const {mn,n,v,g}=OCC;const x=Math.round((p.x-mn[0])/v),y=Math.round((p.y-mn[1])/v),z=Math.round((p.z-mn[2])/v);
+  if(x<0||y<0||z<0||x>=n[0]||y>=n[1]||z>=n[2])return 0;return g[(z*n[1]+y)*n[0]+x];}
+function occS(p){const sh=S.sep||0;if(!sh)return occAt(p);const q=p.clone();if(q.x<0)q.x+=sh;else q.x-=sh;return occAt(q);}
+// lift an arc end-point off the cortex along the local surface normal until it is clear of the gyri
+const LIFT=new Map();
+function liftPoint(p){const key=p.x.toFixed(1)+','+p.y.toFixed(1)+','+p.z.toFixed(1)+','+(S.sep||0);if(LIFT.has(key))return LIFT.get(key).clone();
+  const h=p.x<0?'L':'R',d=H[h];let out=null;
+  if(d&&d.g.attributes.normal){const P0=d.pos0,nr=d.g.attributes.normal.array,sx=(h==='L'?-1:1)*(S.sep||0);let best=1e9,bi=-1;
+    for(let i=0;i<d.n;i++){const dx=P0[3*i]+sx-p.x,dy=P0[3*i+1]-p.y,dz=P0[3*i+2]-p.z,q=dx*dx+dy*dy+dz*dz;if(q<best){best=q;bi=i;}}
+    // average normals in a 6 mm neighbourhood (sulcal walls point sideways)
+    const n=new THREE.Vector3();for(let i=0;i<d.n;i++){const dx=P0[3*i]+sx-p.x,dy=P0[3*i+1]-p.y,dz=P0[3*i+2]-p.z;if(dx*dx+dy*dy+dz*dz<36)n.x+=nr[3*i],n.y+=nr[3*i+1],n.z+=nr[3*i+2];}
+    if(n.lengthSq()<1e-6)n.set(nr[3*bi],nr[3*bi+1],nr[3*bi+2]);n.normalize();
+    const rad=p.clone().sub(ENV.c).normalize();if(n.dot(rad)<-0.2)n.negate();n.add(rad.multiplyScalar(0.35)).normalize();
+    let L=4,free=0;const q=new THREE.Vector3();for(;L<30;L+=2){q.copy(n).multiplyScalar(L).add(p);if(!occS(q)){if(++free>=2)break;}else free=0;}
+    out=p.clone().add(n.multiplyScalar(L+4));}
+  else out=p.clone().add(p.clone().sub(ENV.c).normalize().multiplyScalar(10));
+  LIFT.set(key,out);return out.clone();}
+function arcCurve(a0,b0){
+  if(!ENV.tab)buildEnvelope();if(!OCC.g)buildOcc();const c=ENV.c;
+  const a=liftPoint(a0),b=liftPoint(b0);
   const va=a.clone().sub(c),vb=b.clone().sub(c),ra=va.length(),rb=vb.length();const da=va.clone().normalize(),db=vb.clone().normalize();
   const inter=Math.sign(a.x)!==Math.sign(b.x)&&Math.abs(a.x-b.x)>8;
   // interhemispheric arcs go over the vertex, not around the front or underneath
   let mid=null;if(inter){mid=da.clone().add(db);mid.x=0;mid.z=Math.max(mid.z,0);mid.normalize().multiplyScalar(0.35).add(new THREE.Vector3(0,0,1)).normalize();}
   const ang=inter?da.angleTo(mid)+mid.angleTo(db):da.angleTo(db);
-  const N=64,margin=8,bump=8+20*Math.min(1,ang/1.6),dirs=[],raw=[];
-  for(let i=0;i<=N;i++){const t=i/N;let dir;
+  const N=72,margin=9,bump=9+20*Math.min(1,ang/1.4),dirs=[],raw=[];
+  for(let i=0;i<=N;i++){const t0=i/N,t=t0-Math.sin(2*Math.PI*t0)/(2*Math.PI);let dir; // angular progress is slow at both ends → near-radial take-off
     if(inter){const t1=da.angleTo(mid)/ang;dir=t<=t1?slerpDir(da,mid,t1>0?t/t1:1):slerpDir(mid,db,(t-t1)/(1-t1||1));}else dir=slerpDir(da,db,t);
     dirs.push(dir);raw.push(envR(dir)+margin);}
   // keep clearance: running max then running mean along the path
-  const mx=raw.map((v,i)=>{let m=v;for(let k=-4;k<=4;k++){const j=i+k;if(j>=0&&j<=N)m=Math.max(m,raw[j]);}return m;});
-  const sm=mx.map((v,i)=>{let s2=0,n=0;for(let k=-4;k<=4;k++){const j=i+k;if(j>=0&&j<=N){s2+=mx[j];n++;}}return Math.max(v*0.97,s2/n);});
-  const pts=dirs.map((dir,i)=>{const t=i/N,rEnd=ra+(rb-ra)*t,rOut=Math.max(sm[i]+bump*Math.sin(Math.PI*t),rEnd);
-    const w=Math.min(1,Math.min(t,1-t)/0.12),ws=w*w*(3-2*w);return c.clone().add(dir.clone().multiplyScalar(rEnd+(rOut-rEnd)*ws));});
-  return new THREE.CatmullRomCurve3(pts,false,'centripetal');
+  const mx=raw.map((v,i)=>{let m=v;for(let k=-5;k<=5;k++){const j=i+k;if(j>=0&&j<=N)m=Math.max(m,raw[j]);}return m;});
+  const sm=mx.map((v,i)=>{let s2=0,n=0;for(let k=-5;k<=5;k++){const j=i+k;if(j>=0&&j<=N){s2+=mx[j];n++;}}return Math.max(v*0.98,s2/n);});
+  // fuller (more hyperbolic) profile: steep take-off from each node, then a high, flat crest
+  let rad=dirs.map((dir,i)=>{const t=i/N,rEnd=ra+(rb-ra)*t,rOut=Math.max(sm[i]+bump*Math.pow(Math.sin(Math.PI*t),0.7),rEnd);
+    const w=Math.min(1,Math.min(t,1-t)/0.09),ws=w*w*(3-2*w);return rEnd+(rOut-rEnd)*ws;});
+  // push any sample that still touches the cortex outward, then re-smooth (a few passes)
+  const P=new THREE.Vector3();
+  for(let it=0;it<8;it++){let hit=false;const add=new Float32Array(N+1);
+    for(let i=1;i<N;i++){P.copy(dirs[i]).multiplyScalar(rad[i]).add(c);if(occS(P)){hit=true;add[i]=2.5;}}
+    if(!hit)break;
+    const grow=rad.map((r,i)=>{let m=0;for(let k=-4;k<=4;k++){const j=i+k;if(j>=1&&j<N)m=Math.max(m,add[j]*(1-Math.abs(k)/5));}return r+m;});
+    rad=grow.map((r,i)=>(i<=0||i>=N)?r:(grow[i-1]+2*r+grow[i+1])/4);rad[0]=ra;rad[N]=rb;}
+  const pts=dirs.map((dir,i)=>c.clone().add(dir.clone().multiplyScalar(rad[i])));
+  // rise from each node along its surface normal, then follow the arc
+  const ea=a.clone().lerp(a0,0.55),eb=b.clone().lerp(b0,0.55);
+  return new THREE.CatmullRomCurve3([a0.clone(),ea,...pts,eb,b0.clone()],false,'centripetal');
 }
+// count arc samples that intersect the cortex (debug / test)
+function arcHits(){let h=0,t=0;const bins=new Array(10).fill(0);(arcGroup?arcGroup.children:[]).forEach(m=>{const cv=m.userData&&m.userData.curve;if(!cv)return;const pts=cv.getSpacedPoints(120);const a0=pts[0],b0=pts[120];pts.forEach((p,i)=>{if(p.distanceTo(a0)<7||p.distanceTo(b0)<7)return;t++;if(occS(p)){h++;bins[Math.min(9,Math.floor(i/12))]++;}});});return [h,t,bins];}
 
 // ---------- clipping + MRI slices ----------
 function activePlanes(){return [];const out=[];for(const ax of ['x','y','z']){const c=S.cuts[ax];if(!c.on)continue;const pl=planes[ax];
@@ -1108,7 +1147,7 @@ function loop(){requestAnimationFrame(loop);if(VIEW==='chord')return;if(S.panes.
   $('#loading').style.display='none';setTimeout(()=>{$('#hint').style.opacity='0';$('#hint').style.transition='opacity 1s';},6000);
   loop();
   if(START_VIEW==='chord'||(START_VIEW===null&&/(\/|index\.html)$/.test(location.pathname)))setPage('chord');
-  window.__atlas3d={S,H,LS,selectNode,selectTract,setView,setPage,applyClipping,recolor,placeAt,lesionDo,nudgeLesion,togglePane,undo,redo,pickCortexAt:(x,y)=>pickCortex({clientX:x,clientY:y}),getImpact:()=>IMPACT,dbg:{HIST:()=>HIST,X:()=>({TP,TPd,TOFF,TR,footprint,scaledRho,brainSide}),cam:()=>camera,hitLes:(x,y)=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=((x-r.left)/r.width)*2-1;mouse.y=-((y-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);lesMesh.updateMatrixWorld(true);return [ray.intersectObject(lesMesh,false).length,lesMesh.position.toArray().map(v=>+v.toFixed(1)),lesMesh.matrixWorld.elements.slice(12,15).map(v=>+v.toFixed(1)),ray.ray.origin.toArray().map(v=>+v.toFixed(0)),ray.ray.direction.toArray().map(v=>+v.toFixed(2)),lesGeo.boundingSphere&&lesGeo.boundingSphere.radius];},inLesion,inEdema,scaledRho,brainSide,lesionPixel,LG:()=>LG,MRI:()=>MRI}};
+  window.__atlas3d={S,H,LS,selectNode,selectTract,setView,setPage,applyClipping,recolor,placeAt,lesionDo,nudgeLesion,togglePane,undo,redo,pickCortexAt:(x,y)=>pickCortex({clientX:x,clientY:y}),getImpact:()=>IMPACT,dbg:{arcHits,HIST:()=>HIST,X:()=>({TP,TPd,TOFF,TR,footprint,scaledRho,brainSide}),cam:()=>camera,hitLes:(x,y)=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=((x-r.left)/r.width)*2-1;mouse.y=-((y-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);lesMesh.updateMatrixWorld(true);return [ray.intersectObject(lesMesh,false).length,lesMesh.position.toArray().map(v=>+v.toFixed(1)),lesMesh.matrixWorld.elements.slice(12,15).map(v=>+v.toFixed(1)),ray.ray.origin.toArray().map(v=>+v.toFixed(0)),ray.ray.direction.toArray().map(v=>+v.toFixed(2)),lesGeo.boundingSphere&&lesGeo.boundingSphere.radius];},inLesion,inEdema,scaledRho,brainSide,lesionPixel,LG:()=>LG,MRI:()=>MRI}};
   window.addEventListener('hashchange',()=>location.reload());
 })();
 })();
