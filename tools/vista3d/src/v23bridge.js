@@ -46,6 +46,23 @@
     }
     if(!edge.isFunctional){const s=nodes.find(n=>n.id===edge.source);card.insertAdjacentHTML('beforeend',goBtn({v23tract:edge.tract,h:s?s.hemisphere:'L',node:edge.source}));}
     wire();};
+  // --- "Representar en vista 3D": appears only once something is selected or filtered ---
+  const REP={es:'🧠 Representar en vista 3D',en:'🧠 Show in the 3D view',fr:'🧠 Représenter en vue 3D',pt:'🧠 Representar na vista 3D',de:'🧠 In der 3D-Ansicht darstellen'};
+  function repPayload(){
+    if(pinned&&pinned.type==='node')return {node:pinned.data.id};
+    if(pinned&&pinned.type==='edge'){const e=pinned.data;return e.isFunctional?{node:e.source}:{v23tract:e.tract,h:(nodes.find(n=>n.id===e.source)||{}).hemisphere||'L',node:e.source};}
+    if(activeFilterType==='node'&&activeFilterValue!=='all')return {node:activeFilterValue};
+    if(activeFilterType==='network'&&activeFilterValue!=='all')return {net:activeFilterValue};
+    if(activeFilterType==='tract'&&activeFilterValue!=='all')return {v23tract:activeFilterValue,all:true};
+    if(activeFilterType==='fx'&&activeFilterValue!=='all')return {nodes:nodes.filter(n=>n.fx===activeFilterValue).map(n=>n.id),label:T(activeFilterValue)};
+    return null;}
+  if(inFrame){
+    const gw=document.getElementById('graph-wrapper');const rb=document.createElement('button');rb.id='rep3d';
+    rb.style.cssText='position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:20;display:none;padding:9px 18px;border-radius:20px;border:0;background:#1a73e8;color:#fff;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);font-family:var(--font-family)';
+    gw.appendChild(rb);
+    rb.onclick=()=>{const p=repPayload();if(p)try{window.parent.__atlasGo(p);}catch(e){}};
+    setInterval(()=>{const p=repPayload();rb.style.display=p?'block':'none';rb.textContent=REP[currentLang]||REP.es;},300);
+  }
   // --- API used by the parent page ---
   window.__focusNode=function(id){const d=nodes.find(n=>n.id===id);if(!d)return;pinned={type:'node',data:d,name:d.name};highlightNodeState(d);};
   window.__setTheme=function(t){const html=document.documentElement;const dark=t==='dark';

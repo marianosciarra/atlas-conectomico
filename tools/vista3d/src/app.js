@@ -502,6 +502,7 @@ function quickHTML(){
     const side=r?(t.h==='R'?r.R:r.L):null;
     return `<div class="qh"><span class="sw" style="background:${BCOL[t.b]}"></span><b>${esc(BN(t.b))}</b> <span class="qs">${t.h==='C'?'':esc(U(t.h==='L'?'left':'right'))}</span></div>`+
       row('q_fn',fn?esc(T2(fn,t.h)):'—')+row('q_fail',side?esc(firstSentence(T(side[1])))+' '+lvlBadge(side[2]):esc(U('q_none')))+row('q_test',side?esc(stripCites(T(side[0]))):'—');}
+  if(S.net&&!A.netEvid[S.net])return `<div class="qh"><b>${esc(T(A.networkNames[S.net]||''))}</b></div>`+row('q_nodes',esc(A.networks[S.net].map(b=>T(P[NIDX[b]].name)).join(', ')));
   if(S.net){const e=A.netEvid[S.net];return `<div class="qh"><b>${esc(T(A.networkNames[S.net]))}</b></div><div class="qs">${esc(U('net_label'))} · ${lvlBadge(e.l)}</div>`+row('q_fn',esc(firstSentence(T(e.txt))))+row('q_nodes',esc(A.networks[S.net].map(b=>T(P[NIDX[b]].name)).join(', ')));}
   return '';}
 function renderQuick(){const q=$('#quick');if(!q)return;const html=(S.sel||S.tract||S.net)&&!S.more&&!S.panes.length?quickHTML():'';
@@ -759,7 +760,7 @@ function setNet(k){S.net=k;NETSET=new Set(k?A.networks[k]:[]);NETCODES=new Set()
   const ns=$('#netSel');if(ns)ns.value=k||'';
   if(k){S.sel=null;S.tract=null;hideAuto();if(S.autoTr)netBundles(k).forEach(t=>{if(!S.shown.has(t)){setTractVisible(t,true);S.auto.add(t);}});}else hideAuto();
   updateAll();}
-function networkHTML(k){const e=A.netEvid[k];
+function networkHTML(k){const e=A.netEvid[k]||{l:'H',txt:''};
   const chips=['L','R'].map(h=>`<div style="margin:4px 0"><b class="small">${esc(U(h==='L'?'left':'right'))}</b><br>`+A.networks[k].map(b=>`<span class="netchip" data-node="${b}_${h}">${esc(T(P[NIDX[b]].name))}</span>`).join('')+'</div>').join('');
   return `<h2>${esc(T(A.networkNames[k]))}</h2><div class="sub">${esc(U('net_label'))}</div><p>${lvlBadge(e.l)}</p><p>${cite(T(e.txt))}</p>
   <div class="kv"><div class="k">${esc(U('net_def'))}</div>${cite(A.evp.netDef[k]||'')}</div><h4>${esc(U('net_nodes'))}</h4>${chips}<div class="note">${esc((A.ui2[lang]||A.ui2.es).net_note||'')}</div>`;}
@@ -804,6 +805,11 @@ function setPage(v){VIEW=v;document.body.classList.toggle('view-chord',v==='chor
   document.title=U('title')+' - '+U(v==='chord'?'tab_chord':'tab_3d');saveHash();}
 function chordFocus(id){const go=()=>{try{chordWin().__focusNode(id);}catch(e){}};setPage('chord');if(chordReady)go();else chordPending=go;}
 window.__atlasGo=function(p){setPage('3d');
+  if(p.net){setNet(p.net);return;}
+  if(p.nodes&&p.nodes.length===1){selectNode(p.nodes[0]);return;}
+  if(p.nodes){A.networks._fx=[...new Set(p.nodes.map(baseOf))];A.networkNames._fx=p.label||'';setNet('_fx');return;}
+  if(p.v23tract&&p.all){const ids=(TRACT_MAP[p.v23tract]||[]).flatMap(b=>['L','R'].flatMap(h=>tractIdsFor(b,h)));
+    clearSel();if(ids.length){if(S.layer!=='subcort')setLayer('subcort');[...S.shown].forEach(id=>setTractVisible(id,false));[...new Set(ids)].forEach(id=>setTractVisible(id,true));updateAll();}return;}
   if(p.v23tract){const h=p.h||'L';const ids=(TRACT_MAP[p.v23tract]||[]).flatMap(b=>tractIdsFor(b,h));if(ids.length){if(S.layer!=='subcort')setLayer('subcort');selectTract(ids[0]);return;}}
   if(p.node)selectNode(p.node);};
 
