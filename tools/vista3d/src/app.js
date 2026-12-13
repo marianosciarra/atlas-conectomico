@@ -271,49 +271,37 @@ function buildOcc(){let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
 function occAt(p){const {mn,n,v,g}=OCC;const x=Math.round((p.x-mn[0])/v),y=Math.round((p.y-mn[1])/v),z=Math.round((p.z-mn[2])/v);
   if(x<0||y<0||z<0||x>=n[0]||y>=n[1]||z>=n[2])return 0;return g[(z*n[1]+y)*n[0]+x];}
 function occS(p){const sh=S.sep||0;if(!sh)return occAt(p);const q=p.clone();if(q.x<0)q.x+=sh;else q.x-=sh;return occAt(q);}
-// lift an arc end-point off the cortex along the local surface normal until it is clear of the gyri
-const LIFT=new Map();
-function liftPoint(p){const key=p.x.toFixed(1)+','+p.y.toFixed(1)+','+p.z.toFixed(1)+','+(S.sep||0);if(LIFT.has(key))return LIFT.get(key).clone();
-  const h=p.x<0?'L':'R',d=H[h];let out=null;
-  if(d&&d.g.attributes.normal){const P0=d.pos0,nr=d.g.attributes.normal.array,sx=(h==='L'?-1:1)*(S.sep||0);let best=1e9,bi=-1;
-    for(let i=0;i<d.n;i++){const dx=P0[3*i]+sx-p.x,dy=P0[3*i+1]-p.y,dz=P0[3*i+2]-p.z,q=dx*dx+dy*dy+dz*dz;if(q<best){best=q;bi=i;}}
-    // average normals in a 6 mm neighbourhood (sulcal walls point sideways)
-    const n=new THREE.Vector3();for(let i=0;i<d.n;i++){const dx=P0[3*i]+sx-p.x,dy=P0[3*i+1]-p.y,dz=P0[3*i+2]-p.z;if(dx*dx+dy*dy+dz*dz<36)n.x+=nr[3*i],n.y+=nr[3*i+1],n.z+=nr[3*i+2];}
-    if(n.lengthSq()<1e-6)n.set(nr[3*bi],nr[3*bi+1],nr[3*bi+2]);n.normalize();
-    const rad=p.clone().sub(ENV.c).normalize();if(n.dot(rad)<-0.2)n.negate();n.add(rad.multiplyScalar(0.35)).normalize();
-    let L=4,free=0;const q=new THREE.Vector3();for(;L<30;L+=2){q.copy(n).multiplyScalar(L).add(p);if(!occS(q)){if(++free>=2)break;}else free=0;}
-    out=p.clone().add(n.multiplyScalar(L+4));}
-  else out=p.clone().add(p.clone().sub(ENV.c).normalize().multiplyScalar(10));
-  LIFT.set(key,out);return out.clone();}
-function arcCurve(a0,b0){
-  if(!ENV.tab)buildEnvelope();if(!OCC.g)buildOcc();const c=ENV.c;
-  const a=liftPoint(a0),b=liftPoint(b0);
-  const va=a.clone().sub(c),vb=b.clone().sub(c),ra=va.length(),rb=vb.length();const da=va.clone().normalize(),db=vb.clone().normalize();
+// outward surface normal at an arc end-point (averaged over 6 mm, cached)
+const NRM=new Map();
+function surfNormal(p){const key=p.x.toFixed(1)+','+p.y.toFixed(1)+','+p.z.toFixed(1)+','+(S.sep||0);if(NRM.has(key))return NRM.get(key).clone();
+  const h=p.x<0?'L':'R',d=H[h],rad=p.clone().sub(ENV.c).normalize();let n=rad.clone();
+  if(d&&d.g.attributes.normal){const P0=d.pos0,nr=d.g.attributes.normal.array,sx=(h==='L'?-1:1)*(S.sep||0);const m=new THREE.Vector3();
+    for(let i=0;i<d.n;i++){const dx=P0[3*i]+sx-p.x,dy=P0[3*i+1]-p.y,dz=P0[3*i+2]-p.z;if(dx*dx+dy*dy+dz*dz<36)m.x+=nr[3*i],m.y+=nr[3*i+1],m.z+=nr[3*i+2];}
+    if(m.lengthSq()>1e-6){m.normalize();if(m.dot(rad)<-0.2)m.negate();n=m;}}
+  NRM.set(key,n);return n.clone();}
+// ballistic arc ("cannon shot"): each end is launched out of the cortex (surface normal tilted towards a common
+// "up" direction) and the two launches meet in one smooth, symmetric parabola-like cubic Bézier.
+// Among a few "up" directions we keep the lowest shot whose whole path stays clear of the cortex.
+function arcCurve(a,b){
+  if(!ENV.tab)buildEnvelope();if(!OCC.g)buildOcc();
+  const d=a.distanceTo(b),mid=a.clone().add(b).multiplyScalar(0.5);
   const inter=Math.sign(a.x)!==Math.sign(b.x)&&Math.abs(a.x-b.x)>8;
-  // interhemispheric arcs go over the vertex, not around the front or underneath
-  let mid=null;if(inter){mid=da.clone().add(db);mid.x=0;mid.z=Math.max(mid.z,0);mid.normalize().multiplyScalar(0.35).add(new THREE.Vector3(0,0,1)).normalize();}
-  const ang=inter?da.angleTo(mid)+mid.angleTo(db):da.angleTo(db);
-  const N=72,margin=9,bump=9+20*Math.min(1,ang/1.4),dirs=[],raw=[];
-  for(let i=0;i<=N;i++){const t0=i/N,t=t0-Math.sin(2*Math.PI*t0)/(2*Math.PI);let dir; // angular progress is slow at both ends → near-radial take-off
-    if(inter){const t1=da.angleTo(mid)/ang;dir=t<=t1?slerpDir(da,mid,t1>0?t/t1:1):slerpDir(mid,db,(t-t1)/(1-t1||1));}else dir=slerpDir(da,db,t);
-    dirs.push(dir);raw.push(envR(dir)+margin);}
-  // keep clearance: running max then running mean along the path
-  const mx=raw.map((v,i)=>{let m=v;for(let k=-5;k<=5;k++){const j=i+k;if(j>=0&&j<=N)m=Math.max(m,raw[j]);}return m;});
-  const sm=mx.map((v,i)=>{let s2=0,n=0;for(let k=-5;k<=5;k++){const j=i+k;if(j>=0&&j<=N){s2+=mx[j];n++;}}return Math.max(v*0.98,s2/n);});
-  // fuller (more hyperbolic) profile: steep take-off from each node, then a high, flat crest
-  let rad=dirs.map((dir,i)=>{const t=i/N,rEnd=ra+(rb-ra)*t,rOut=Math.max(sm[i]+bump*Math.pow(Math.sin(Math.PI*t),0.7),rEnd);
-    const w=Math.min(1,Math.min(t,1-t)/0.09),ws=w*w*(3-2*w);return rEnd+(rOut-rEnd)*ws;});
-  // push any sample that still touches the cortex outward, then re-smooth (a few passes)
-  const P=new THREE.Vector3();
-  for(let it=0;it<8;it++){let hit=false;const add=new Float32Array(N+1);
-    for(let i=1;i<N;i++){P.copy(dirs[i]).multiplyScalar(rad[i]).add(c);if(occS(P)){hit=true;add[i]=2.5;}}
-    if(!hit)break;
-    const grow=rad.map((r,i)=>{let m=0;for(let k=-4;k<=4;k++){const j=i+k;if(j>=1&&j<N)m=Math.max(m,add[j]*(1-Math.abs(k)/5));}return r+m;});
-    rad=grow.map((r,i)=>(i<=0||i>=N)?r:(grow[i-1]+2*r+grow[i+1])/4);rad[0]=ra;rad[N]=rb;}
-  const pts=dirs.map((dir,i)=>c.clone().add(dir.clone().multiplyScalar(rad[i])));
-  // rise from each node along its surface normal, then follow the arc
-  const ea=a.clone().lerp(a0,0.55),eb=b.clone().lerp(b0,0.55);
-  return new THREE.CatmullRomCurve3([a0.clone(),ea,...pts,eb,b0.clone()],false,'centripetal');
+  const nA=surfNormal(a),nB=surfNormal(b),radM=mid.clone().sub(ENV.c).normalize(),Z=new THREE.Vector3(0,0,1);
+  const cands=inter?[new THREE.Vector3(0,0.15,1),new THREE.Vector3(0,-0.2,1),radM.clone().add(Z.clone().multiplyScalar(1.5))]
+                   :[nA.clone().add(nB),radM.clone(),nA.clone().add(nB).normalize().add(radM),radM.clone().add(Z.clone().multiplyScalar(0.8))];
+  const P=new THREE.Vector3(),SMP=64,cv=new THREE.CubicBezierCurve3(a.clone(),new THREE.Vector3(),new THREE.Vector3(),b.clone());
+  const setShot=(U,k,w)=>{const dA=nA.clone().multiplyScalar(inter?0.6:1).addScaledVector(U,w).normalize(),dB=nB.clone().multiplyScalar(inter?0.6:1).addScaledVector(U,w).normalize();
+    // never launch away from the target (that is what produces loops): keep a small forward component
+    const ch=b.clone().sub(a).normalize(),fa=dA.dot(ch),fb=-dB.dot(ch);if(fa<0.15)dA.addScaledVector(ch,0.15-fa).normalize();if(fb<0.15)dB.addScaledVector(ch,-(0.15-fb)).normalize();
+    cv.v1.copy(a).addScaledVector(dA,k);cv.v2.copy(b).addScaledVector(dB,k);};
+  const clear=()=>{for(let i=1;i<SMP;i++){cv.getPoint(i/SMP,P);if(P.distanceTo(a)<6||P.distanceTo(b)<6)continue;if(occS(P))return false;}return true;};
+  let best=null;
+  for(const c0 of cands){if(c0.lengthSq()<1e-4)continue;const U=c0.clone().normalize();const pen=U.z<0?60*(-U.z):0;
+    for(const w of [1,1.8]){
+      for(let k=Math.max(12,0.35*d);k<=1.3*d+90;k+=4){setShot(U,k,w);if(clear()){const sc=k+pen+(w>1?6:0);if(!best||sc<best.sc)best={U,k,w,sc};break;}}}}
+  if(!best)best={U:(inter?Z:radM).clone(),k:0.8*d+60,w:1};
+  setShot(best.U,best.k+5,best.w);
+  return new THREE.CubicBezierCurve3(cv.v0.clone(),cv.v1.clone(),cv.v2.clone(),cv.v3.clone());
 }
 // count arc samples that intersect the cortex (debug / test)
 function arcHits(){let h=0,t=0;const bins=new Array(10).fill(0);(arcGroup?arcGroup.children:[]).forEach(m=>{const cv=m.userData&&m.userData.curve;if(!cv)return;const pts=cv.getSpacedPoints(120);const a0=pts[0],b0=pts[120];pts.forEach((p,i)=>{if(p.distanceTo(a0)<7||p.distanceTo(b0)<7)return;t++;if(occS(p)){h++;bins[Math.min(9,Math.floor(i/12))]++;}});});return [h,t,bins];}
