@@ -60,7 +60,7 @@ const GCOL=M.glasser.map(g=>new THREE.Color(g[1]/255,g[2]/255,g[3]/255));
 const GRAY=new THREE.Color('#8a8f98'), SELC=new THREE.Color('#ff4d3d'), WHITE=new THREE.Color('#ffffff');
 
 // ---------- state ----------
-const S={sel:null,tract:null,mode:'lobes',hem:{L:true,R:true},sep:0,opac:1,connAnat:true,connFunc:false,labels:true,autoTr:true,filtAll:false,tcol:'tract',tOpac:0.85,
+const S={sel:null,tract:null,mode:'lobes',hem:{L:true,R:true},sep:0,opac:1,connAnat:true,connFunc:false,labels:true,autoTr:true,filtAll:true,tcol:'tract',tOpac:0.85,
  shown:new Set(),auto:new Set(),opacTouched:false,opacAuto:false,layer:'cortex',panes:[],panePos:{x:-35,y:-15,z:15},cuts:{x:{on:false,pos:-30,flip:false},y:{on:false,pos:-10,flip:false},z:{on:false,pos:20,flip:false}},mri:true,mriOp:0.92,wedge:false,clipTr:false,paint:'v23',hover:null};
 
 // ---------- three setup ----------
@@ -172,10 +172,13 @@ const tractObj={};
 function nodeCode(){if(!S.sel)return null;const i=NIDX[baseOf(S.sel)];return hemiOf(S.sel)==='L'?i:64+i;}
 function tractColorArr(t){
   const segs=[];const cols=[];const base=new THREE.Color(BCOL[t.b]||'#ffffff');
-  const code=nodeCode(), filt=code!==null&&(t.b==='CC'||S.filtAll);
+  const code=nodeCode(), ec=(code!==null||S.net)?endCounts():null;
+  const filt=code!==null&&(t.b==='CC'||S.filtAll)&&(ec[t.id].get(code)||0)>=2;
+  const nf=!S.sel&&S.net&&S.filtAll?NETCODES:null;let nOK=0;if(nf){for(let s=t.s0;s<t.s0+t.ns;s++)if(nf.has(TENDS[2*s])&&nf.has(TENDS[2*s+1]))nOK++;}
+  const nfilt=nf&&nOK>=2;
   const PP=(LG&&TPd)?TPd:TP, les=!!(LG&&TPd);
   const cmp=!!(LG&&LS.onlyComp&&COMPF);
-  for(let s=t.s0;s<t.s0+t.ns;s++){if(filt&&TENDS[2*s]!==code&&TENDS[2*s+1]!==code)continue;if(cmp&&!COMPF[s])continue;for(let k=TOFF[s];k<TOFF[s+1]-1;k++){
+  for(let s=t.s0;s<t.s0+t.ns;s++){if(filt&&TENDS[2*s]!==code&&TENDS[2*s+1]!==code)continue;if(nfilt&&!(nf.has(TENDS[2*s])&&nf.has(TENDS[2*s+1])))continue;if(cmp&&!COMPF[s])continue;for(let k=TOFF[s];k<TOFF[s+1]-1;k++){
     const x0=PP[3*k],y0=PP[3*k+1],z0=PP[3*k+2],x1=PP[3*k+3],y1=PP[3*k+4],z1=PP[3*k+5];segs.push(x0,y0,z0,x1,y1,z1);
     let c=base;if(S.tcol==='dir'){const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),dz=Math.abs(z1-z0),L=Math.hypot(dx,dy,dz)||1;c=tmp.setRGB(dx/L,dy/L,dz/L);}
     else if(les&&S.tcol==='disp'){const v=Math.min(1,(TDISP[k]+TDISP[k+1])/2/12);c=tmp.setHSL((1-v)*0.66,0.9,0.52);}
@@ -194,7 +197,21 @@ function makeTract(id){
 }
 function setTractVisible(id,on){if(on){S.shown.add(id);(tractObj[id]||makeTract(id)).visible=true;}else{S.shown.delete(id);if(tractObj[id])tractObj[id].visible=false;}}
 function refreshTractColors(){for(const id in tractObj){const t=TRBYID[id];const {segs,cols}=tractColorArr(t);const g=tractObj[id].geometry;g.setAttribute('position',new THREE.BufferAttribute(segs,3));g.setAttribute('color',new THREE.BufferAttribute(cols,3));g.computeBoundingSphere();}}
-function nodeBundles(id){ // tract ids relevant to a node
+// streamline end-point counts per tract and per node code (0..63 left, 64..127 right)
+let ENDCNT=null;
+function endCounts(){if(ENDCNT)return ENDCNT;ENDCNT={};TR.forEach(t=>{const m=new Map();for(let s=t.s0;s<t.s0+t.ns;s++)for(const c of [TENDS[2*s],TENDS[2*s+1]])if(c>=0&&c<128)m.set(c,(m.get(c)||0)+1);ENDCNT[t.id]=m;});return ENDCNT;}
+function codeOf(id){const i=NIDX[baseOf(id)];return hemiOf(id)==='L'?i:64+i;}
+function nodeBundles(id){ // tract ids that reach a node: atlas end-points (≥2 fibres) ∪ tracts named in the chord diagram
+  const ec=endCounts(),code=codeOf(id),h=hemiOf(id);const out=new Set(nodeBundlesV23(id));
+  TR.forEach(t=>{if(t.h!=='C'&&t.h!==h&&t.b!=='CC')return;const n=ec[t.id].get(code)||0;if(n>=2)out.add(t.id);});
+  return [...out];}
+function netBundles(k){ // tracts linking nodes of a network: both fibre ends inside the network, or named in the chord diagram
+  const ec=endCounts(),ids=[];['L','R'].forEach(h=>{if(S.hem[h])A.networks[k].forEach(b=>ids.push(b+'_'+h));});
+  const codes=new Set(ids.map(codeOf)),out=new Set();
+  TR.forEach(t=>{let n=0;for(let s=t.s0;s<t.s0+t.ns;s++)if(codes.has(TENDS[2*s])&&codes.has(TENDS[2*s+1])&&TENDS[2*s]!==TENDS[2*s+1])n++;if(n>=2)out.add(t.id);});
+  const idset=new Set(ids);LINKS.forEach(l=>{if(!l.f&&idset.has(l.s)&&idset.has(l.t)){const h=hemiOf(l.s);(TRACT_MAP[l.tract]||[]).forEach(b=>tractIdsFor(b,hemiOf(l.s)===hemiOf(l.t)?h:'C').forEach(x=>out.add(x)));}});
+  return [...out].filter(x=>TRBYID[x]);}
+function nodeBundlesV23(id){
   const h=hemiOf(id), out=new Set(), p=P[NIDX[baseOf(id)]];
   const names=new Set([p.tract1,p.tract2,p.tract3].filter(Boolean));
   LINKS.forEach(l=>{if(!l.f&&(l.s===id||l.t===id))names.add(l.tract);});
@@ -218,7 +235,8 @@ function buildArcs(){
       if(isF&&ci.anat.has(o))return;
       const b=centroid(o);if(!b)return;labelItems.push({id:o,p:b});
       const curve=arcCurve(a,b);
-      const col=isF?new THREE.Color('#9aa0a6'):new THREE.Color(BCOL[(TRACT_MAP[trs[0]]||[])[0]]||(trs[0]==='Fibras en U'?'#ffd180':'#e8eaed'));
+      const comm=hemiOf(o)!==hemiOf(S.sel);
+      const col=isF?new THREE.Color('#9aa0a6'):comm?new THREE.Color('#ffffff'):lobeCol[P[NIDX[baseOf(o)]].lobe].clone();
       if(S.connAnat||isF){
         addFlow(curve,col,isF);
       }
@@ -409,9 +427,9 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(LS.placing){$('#ls
 function hideAuto(){[...S.auto].forEach(id=>setTractVisible(id,false));S.auto.clear();}
 function setOpac(o){S.opac=o;$('#opac').value=o;applyOpac();}
 function anyCut(){return ['x','y','z'].some(a=>S.cuts[a].on);}
-function clearSel(){S.sel=null;S.tract=null;hideAuto();if(S.opacAuto){S.opacAuto=false;setOpac(1);}updateAll();}
+function clearSel(){S.sel=null;S.tract=null;S.more=false;if(S.net){S.net=null;NETSET=new Set();NETCODES=new Set();const ns=$('#netSel');if(ns)ns.value='';}hideAuto();if(S.opacAuto){S.opacAuto=false;setOpac(1);}updateAll();}
 function selectNode(id){
-  S.sel=id;S.tract=null;if(S.net){S.net=null;NETSET=new Set();const ns=$('#netSel');if(ns)ns.value='';}
+  S.sel=id;S.tract=null;if(S.net){S.net=null;NETSET=new Set();NETCODES=new Set();const ns=$('#netSel');if(ns)ns.value='';}
   if(S.autoTr){hideAuto();nodeBundles(id).forEach(t=>{if(!S.shown.has(t)){setTractVisible(t,true);S.auto.add(t);}});
   }
   const h=hemiOf(id);if(!S.hem[h]){S.hem[h]=true;$('#hem'+h).checked=true;applyHem();}
@@ -431,8 +449,68 @@ function evRow(id,h){const r=ROWIDX[id];if(!r)return'';
   const sides=(h?[h]:['L','R']).map(s=>{const v=r[s];if(!v)return'';return `<div class="side"><b>${esc(U(s==='L'?'fx_HI':'fx_HD'))}</b>${lvlBadge(v[2])}<br>${esc(U('fn'))}: ${cite(T(v[0]))}<br>${esc(U('finding'))}: ${cite(T(v[1]))}</div>`;}).join('');
   return `<div class="ev"><div class="eh">${esc(T(r.id))}</div><div class="anat">${cite(T(r.anat))}</div>${sides}</div>`;}
 function nodeName(id){const p=P[NIDX[baseOf(id)]];return T(p.name)+' '+(hemiOf(id)==='L'?U('left')[0]:U('right')[0]);}
+
+// short function of each HCP1065 bundle (field knowledge / hodotopic reviews), per language; {L,R} when it differs by side
+const BFN={
+ AF:{L:{es:'Lenguaje dorsal: fonología, repetición y producción',en:'Dorsal language stream: phonology, repetition and production',fr:'Voie dorsale du langage : phonologie, répétition, production',pt:'Via dorsal da linguagem: fonologia, repetição e produção',de:'Dorsaler Sprachpfad: Phonologie, Nachsprechen, Produktion'},
+     R:{es:'Prosodia, atención y procesamiento visuoespacial',en:'Prosody, attention and visuospatial processing',fr:'Prosodie, attention et traitement visuo-spatial',pt:'Prosódia, atenção e processamento visuoespacial',de:'Prosodie, Aufmerksamkeit und visuell-räumliche Verarbeitung'}},
+ PAT:{es:'Une la corteza temporal posterior con el lóbulo parietal inferior (lectura, integración audiovisual)',en:'Links posterior temporal cortex with the inferior parietal lobule (reading, audiovisual integration)',fr:'Relie le cortex temporal postérieur au lobule pariétal inférieur (lecture, intégration audiovisuelle)',pt:'Liga o córtex temporal posterior ao lóbulo parietal inferior (leitura, integração audiovisual)',de:'Verbindet posterioren Temporalkortex mit dem unteren Parietallappen (Lesen, audiovisuelle Integration)'},
+ SLF1:{es:'Control motor voluntario y atención espacial dorsal',en:'Voluntary motor control and dorsal spatial attention',fr:'Contrôle moteur volontaire et attention spatiale dorsale',pt:'Controle motor voluntário e atenção espacial dorsal',de:'Willkürmotorik und dorsale räumliche Aufmerksamkeit'},
+ SLF2:{L:{es:'Atención y memoria de trabajo',en:'Attention and working memory',fr:'Attention et mémoire de travail',pt:'Atenção e memória de trabalho',de:'Aufmerksamkeit und Arbeitsgedächtnis'},
+       R:{es:'Atención visuoespacial (negligencia si se lesiona)',en:'Visuospatial attention (neglect if damaged)',fr:'Attention visuo-spatiale (négligence si lésé)',pt:'Atenção visuoespacial (negligência se lesado)',de:'Visuell-räumliche Aufmerksamkeit (Neglect bei Läsion)'}},
+ SLF3:{L:{es:'Articulación y fonología; praxias',en:'Articulation and phonology; praxis',fr:'Articulation et phonologie ; praxies',pt:'Articulação e fonologia; praxias',de:'Artikulation und Phonologie; Praxie'},
+       R:{es:'Atención espacial ventral y prosodia',en:'Ventral spatial attention and prosody',fr:'Attention spatiale ventrale et prosodie',pt:'Atenção espacial ventral e prosódia',de:'Ventrale räumliche Aufmerksamkeit und Prosodie'}},
+ FAT:{L:{es:'Iniciación y fluidez del habla',en:'Speech initiation and fluency',fr:'Initiation et fluence de la parole',pt:'Iniciação e fluência da fala',de:'Sprechinitiierung und Redefluss'},
+      R:{es:'Control inhibitorio y coordinación bimanual',en:'Inhibitory control and bimanual coordination',fr:'Contrôle inhibiteur et coordination bimanuelle',pt:'Controle inibitório e coordenação bimanual',de:'Inhibitorische Kontrolle und bimanuelle Koordination'}},
+ IFOF:{L:{es:'Lenguaje ventral: semántica',en:'Ventral language stream: semantics',fr:'Voie ventrale du langage : sémantique',pt:'Via ventral da linguagem: semântica',de:'Ventraler Sprachpfad: Semantik'},
+       R:{es:'Semántica no verbal y cognición social',en:'Non-verbal semantics and social cognition',fr:'Sémantique non verbale et cognition sociale',pt:'Semântica não verbal e cognição social',de:'Nonverbale Semantik und soziale Kognition'}},
+ ILF:{L:{es:'Reconocimiento visual de palabras y objetos (lectura, denominación)',en:'Visual recognition of words and objects (reading, naming)',fr:'Reconnaissance visuelle des mots et objets (lecture, dénomination)',pt:'Reconhecimento visual de palavras e objetos (leitura, nomeação)',de:'Visuelles Erkennen von Wörtern und Objekten (Lesen, Benennen)'},
+      R:{es:'Reconocimiento de caras y objetos',en:'Face and object recognition',fr:'Reconnaissance des visages et des objets',pt:'Reconhecimento de faces e objetos',de:'Gesichter- und Objekterkennung'}},
+ MdLF:{es:'Integración auditiva y audiovisual; no esencial para el lenguaje',en:'Auditory and audiovisual integration; not essential for language',fr:'Intégration auditive et audiovisuelle ; non essentiel au langage',pt:'Integração auditiva e audiovisual; não essencial à linguagem',de:'Auditive und audiovisuelle Integration; für Sprache nicht essenziell'},
+ UF:{es:'Memoria semántica y nombres propios; regulación emocional',en:'Semantic memory and proper names; emotion regulation',fr:'Mémoire sémantique et noms propres ; régulation émotionnelle',pt:'Memória semântica e nomes próprios; regulação emocional',de:'Semantisches Gedächtnis und Eigennamen; Emotionsregulation'},
+ EMC:{es:'Vía ventral fronto-temporal (semántica)',en:'Ventral fronto-temporal route (semantics)',fr:'Voie ventrale fronto-temporale (sémantique)',pt:'Via ventral fronto-temporal (semântica)',de:'Ventrale fronto-temporale Route (Semantik)'},
+ VOF:{es:'Une corteza visual dorsal y ventral (lectura, integración visuoespacial)',en:'Links dorsal and ventral visual cortex (reading, visuospatial integration)',fr:'Relie cortex visuels dorsal et ventral (lecture, intégration visuo-spatiale)',pt:'Une córtex visual dorsal e ventral (leitura, integração visuoespacial)',de:'Verbindet dorsalen und ventralen Sehkortex (Lesen, visuell-räumliche Integration)'},
+ C_FP:{es:'Control cognitivo y emocional (red límbica/por defecto)',en:'Cognitive and emotional control (limbic/default network)',fr:'Contrôle cognitif et émotionnel (réseau limbique/par défaut)',pt:'Controle cognitivo e emocional (rede límbica/padrão)',de:'Kognitive und emotionale Kontrolle (limbisches/Default-Netzwerk)'},
+ C_PO:{es:'Atención y regulación afectiva (cíngulo dorsal)',en:'Attention and affect regulation (dorsal cingulum)',fr:'Attention et régulation affective (cingulum dorsal)',pt:'Atenção e regulação afetiva (cíngulo dorsal)',de:'Aufmerksamkeit und Affektregulation (dorsales Cingulum)'},
+ C_PH:{es:'Memoria episódica (cíngulo parahipocampal)',en:'Episodic memory (parahippocampal cingulum)',fr:'Mémoire épisodique (cingulum parahippocampique)',pt:'Memória episódica (cíngulo para-hipocampal)',de:'Episodisches Gedächtnis (parahippocampales Cingulum)'},
+ C_FPH:{es:'Memoria y emoción (cíngulo frontoparahipocampal)',en:'Memory and emotion (frontoparahippocampal cingulum)',fr:'Mémoire et émotion (cingulum fronto-parahippocampique)',pt:'Memória e emoção (cíngulo frontoparahipocampal)',de:'Gedächtnis und Emotion (fronto-parahippocampales Cingulum)'},
+ C_PHP:{es:'Memoria espacial y navegación',en:'Spatial memory and navigation',fr:'Mémoire spatiale et navigation',pt:'Memória espacial e navegação',de:'Räumliches Gedächtnis und Navigation'},
+ CST:{es:'Motricidad voluntaria contralateral',en:'Contralateral voluntary movement',fr:'Motricité volontaire controlatérale',pt:'Motricidade voluntária contralateral',de:'Kontralaterale Willkürmotorik'},
+ CBT:{es:'Motricidad de la cara, lengua y deglución',en:'Face, tongue and swallowing motor control',fr:'Motricité de la face, de la langue et déglutition',pt:'Motricidade da face, língua e deglutição',de:'Motorik von Gesicht, Zunge und Schlucken'},
+ OR:{es:'Visión del hemicampo contralateral',en:'Vision of the contralateral hemifield',fr:'Vision de l’hémichamp controlatéral',pt:'Visão do hemicampo contralateral',de:'Sehen im kontralateralen Halbfeld'},
+ AR:{es:'Audición (geniculado medial → corteza auditiva)',en:'Hearing (medial geniculate → auditory cortex)',fr:'Audition (genouillé médial → cortex auditif)',pt:'Audição (geniculado medial → córtex auditivo)',de:'Hören (Corpus geniculatum mediale → Hörrinde)'},
+ TR_A:{es:'Tálamo–prefrontal: funciones ejecutivas y control',en:'Thalamo-prefrontal: executive control',fr:'Thalamo-préfrontal : fonctions exécutives',pt:'Tálamo-pré-frontal: funções executivas',de:'Thalamo-präfrontal: exekutive Kontrolle'},
+ TR_S:{es:'Tálamo–sensitivomotora: sensibilidad contralateral',en:'Thalamo-sensorimotor: contralateral sensation',fr:'Thalamo-sensorimoteur : sensibilité controlatérale',pt:'Tálamo-sensório-motor: sensibilidade contralateral',de:'Thalamo-sensomotorisch: kontralaterale Sensibilität'},
+ TR_P:{es:'Tálamo–parieto-occipital: integración sensorial y visual',en:'Thalamo-parieto-occipital: sensory and visual integration',fr:'Thalamo-pariéto-occipital : intégration sensorielle et visuelle',pt:'Tálamo-parieto-occipital: integração sensorial e visual',de:'Thalamo-parieto-okzipital: sensorische und visuelle Integration'},
+ CS_A:{es:'Fronto-estriatal asociativo: control ejecutivo y del lenguaje',en:'Associative fronto-striatal: executive and language control',fr:'Fronto-striatal associatif : contrôle exécutif et langagier',pt:'Fronto-estriatal associativo: controle executivo e da linguagem',de:'Assoziativ fronto-striatal: exekutive und sprachliche Kontrolle'},
+ CS_P:{es:'Córtico-estriatal sensitivomotor: control del movimiento',en:'Sensorimotor cortico-striatal: movement control',fr:'Cortico-striatal sensorimoteur : contrôle du mouvement',pt:'Córtico-estriatal sensório-motor: controle do movimento',de:'Sensomotorisch kortiko-striatal: Bewegungskontrolle'},
+ CS_S:{es:'Córtico-estriatal límbico: motivación y recompensa',en:'Limbic cortico-striatal: motivation and reward',fr:'Cortico-striatal limbique : motivation et récompense',pt:'Córtico-estriatal límbico: motivação e recompensa',de:'Limbisch kortiko-striatal: Motivation und Belohnung'},
+ F:{es:'Memoria episódica (eferencia hipocampal)',en:'Episodic memory (hippocampal output)',fr:'Mémoire épisodique (efférence hippocampique)',pt:'Memória episódica (eferência hipocampal)',de:'Episodisches Gedächtnis (hippocampaler Ausgang)'},
+ DRTT:{es:'Vía cerebelo-tálamo-cortical: coordinación y temblor (diana de DBS)',en:'Cerebello-thalamo-cortical pathway: coordination and tremor (DBS target)',fr:'Voie cérébello-thalamo-corticale : coordination et tremblement (cible de SCP)',pt:'Via cerebelo-tálamo-cortical: coordenação e tremor (alvo de ECP)',de:'Zerebello-thalamo-kortikale Bahn: Koordination und Tremor (THS-Ziel)'},
+ CC:{es:'Comunicación interhemisférica',en:'Interhemispheric communication',fr:'Communication interhémisphérique',pt:'Comunicação inter-hemisférica',de:'Interhemisphärische Kommunikation'},
+ AC:{es:'Une lóbulos temporales y regiones olfatorias',en:'Links temporal lobes and olfactory regions',fr:'Relie lobes temporaux et régions olfactives',pt:'Une lobos temporais e regiões olfatórias',de:'Verbindet Temporallappen und olfaktorische Regionen'}};
+function T2(fn,h){const o=fn.L?(fn[h==='R'?'R':'L']):fn;return o[lang]||o.es;}
+// short floating card: name · function · expected failure · test, with "Ver más" for the full side panel
+const stripCites=s=>String(s||'').replace(/\s*\([^()]*\d{4}[a-z]?[^()]*\)/g,'').replace(/\s+([.;,])/g,'$1').trim();
+const firstSentence=s=>{const t=stripCites(s);const i=t.search(/[.;](\s|$)/);return i>20?t.slice(0,i+1):t;};
+function quickHTML(){
+  const row=(k,v)=>v?`<div class="qk">${esc(U(k))}</div><div class="qv">${v}</div>`:'';
+  if(S.sel){const p=P[NIDX[baseOf(S.sel)]],h=hemiOf(S.sel);
+    return `<div class="qh"><span class="sw" style="background:#${nodeCol[NIDX[p.id]].getHexString()}"></span><b>${esc(T(p.name))}</b> <span class="qs">${esc(U(h==='L'?'left':'right'))}</span></div><div class="qs">${esc(T(p.fullName))}</div>`+
+      row('q_fn',esc(T(h==='L'?p.fxHI:p.fxHD)))+row('q_fail',esc(T(p.des)))+row('q_test',esc(T(p.test)));}
+  if(S.tract){const t=TRBYID[S.tract],h=t.h==='C'?'L':t.h,rid=(BUNDLE_ROWS[t.b]||[])[0],r=rid&&ROWIDX[rid];const fn=BFN[t.b];
+    const side=r?(t.h==='R'?r.R:r.L):null;
+    return `<div class="qh"><span class="sw" style="background:${BCOL[t.b]}"></span><b>${esc(BN(t.b))}</b> <span class="qs">${t.h==='C'?'':esc(U(t.h==='L'?'left':'right'))}</span></div>`+
+      row('q_fn',fn?esc(T2(fn,t.h)):'—')+row('q_fail',side?esc(firstSentence(T(side[1])))+' '+lvlBadge(side[2]):esc(U('q_none')))+row('q_test',side?esc(stripCites(T(side[0]))):'—');}
+  if(S.net){const e=A.netEvid[S.net];return `<div class="qh"><b>${esc(T(A.networkNames[S.net]))}</b></div><div class="qs">${esc(U('net_label'))} · ${lvlBadge(e.l)}</div>`+row('q_fn',esc(firstSentence(T(e.txt))))+row('q_nodes',esc(A.networks[S.net].map(b=>T(P[NIDX[b]].name)).join(', ')));}
+  return '';}
+function renderQuick(){const q=$('#quick');if(!q)return;const html=(S.sel||S.tract||S.net)&&!S.more&&!S.panes.length?quickHTML():'';
+  if(!html){q.classList.remove('open');q.innerHTML='';return;}
+  q.innerHTML=`<button class="qx" title="×">×</button>${html}<button class="btn2 qmore">${esc(U('q_more'))}</button>`;q.classList.add('open');
+  q.querySelector('.qx').onclick=clearSel;q.querySelector('.qmore').onclick=()=>{S.more=true;renderInfo();};}
 function renderInfo(){
-  const box=$('#info');const main=$('#main');
+  const box=$('#info');const main=$('#main');renderQuick();
+  if((S.sel||S.tract||S.net)&&!S.more){main.classList.add('noinfo');box.innerHTML='';setTimeout(resize,0);return;}
   if(!S.sel&&!S.tract&&S.net){main.classList.remove('noinfo');setTimeout(resize,0);box.innerHTML=networkHTML(S.net);
     $$('#info [data-node]').forEach(e=>e.onclick=()=>selectNode(e.dataset.node));return;}
   if(!S.sel&&!S.tract){
@@ -509,6 +587,7 @@ function drawLegend(ci,tn){
   if(S.mode==='glasser')html=`<span class="small">HCP-MMP v1.0 · Glasser 2016 · 180 ${lang==='es'?'áreas por hemisferio':'areas/hemisphere'}</span>`;
   else{html=`<div>`+LOBE_ORDER.map(lb=>`<span class="li"><span class="sw" style="background:${LOBECOL[lb]}"></span>${esc(T(A.lobeNames[lb]))}</span>`).join('')+`</div>`;}
   if(S.sel)html+=`<div><span class="li"><span class="sw" style="background:#ff4d3d"></span>${esc(U('legend_sel'))}</span><span class="li"><span class="sw" style="background:linear-gradient(90deg,#FDE293,#8AB4F8)"></span>${esc(U('legend_conn'))}</span>${S.connFunc?`<span class="li"><span class="sw" style="background:#9aa0a6"></span>${esc(U('legend_func'))}</span>`:''}</div>`;
+  if(S.sel&&S.layer==='cortex')html+=`<div class="small">${esc(U('leg_arcs'))}</div>`;
   if(S.tract&&S.paint==='hcp')html+=`<div><span class="li"><span class="sw" style="width:60px;background:linear-gradient(90deg,#ffeb59,#ff2d10)"></span>${esc(U('legend_heat'))}</span></div>`;
   if(S.shown.size&&S.tcol==='dir')html+=`<div class="small">${esc(U('dir_legend'))}</div>`;
   if(LG&&S.shown.size&&S.tcol==='disp')html+=`<div><span class="li"><span class="sw" style="width:70px;background:linear-gradient(90deg,hsl(238,90%,52%),hsl(119,90%,52%),hsl(0,90%,52%))"></span>${esc(U('leg_disp'))}</span></div>`;
@@ -674,7 +753,11 @@ window.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey))return;const t=
   const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo();}else if((k==='z'&&e.shiftKey)||k==='y'){e.preventDefault();redo();}});
 
 // ---------- large-scale networks (from V23) ----------
-let NETSET=new Set(), VIEW='3d', START_VIEW=null;
+let NETSET=new Set(), NETCODES=new Set(), VIEW='3d', START_VIEW=null;
+function setNet(k){S.net=k;NETSET=new Set(k?A.networks[k]:[]);NETCODES=new Set();if(k)['L','R'].forEach(h=>A.networks[k].forEach(b=>NETCODES.add(codeOf(b+'_'+h))));
+  const ns=$('#netSel');if(ns)ns.value=k||'';
+  if(k){S.sel=null;S.tract=null;hideAuto();if(S.autoTr)netBundles(k).forEach(t=>{if(!S.shown.has(t)){setTractVisible(t,true);S.auto.add(t);}});}else hideAuto();
+  updateAll();}
 function networkHTML(k){const e=A.netEvid[k];
   const chips=['L','R'].map(h=>`<div style="margin:4px 0"><b class="small">${esc(U(h==='L'?'left':'right'))}</b><br>`+A.networks[k].map(b=>`<span class="netchip" data-node="${b}_${h}">${esc(T(P[NIDX[b]].name))}</span>`).join('')+'</div>').join('');
   return `<h2>${esc(T(A.networkNames[k]))}</h2><div class="sub">${esc(U('net_label'))}</div><p>${lvlBadge(e.l)}</p><p>${cite(T(e.txt))}</p>
@@ -727,7 +810,7 @@ window.__atlasGo=function(p){setPage('3d');
 function wire(){
   $('#langSel').onchange=e=>{lang=e.target.value;applyLang();chordSync();};
   const ns=$('#netSel');ns.innerHTML=`<option value="">${esc(U('net_none'))}</option>`+Object.keys(A.networks).map(k=>`<option value="${k}">${esc(T(A.networkNames[k]))}</option>`).join('');ns.value=S.net||'';
-  ns.onchange=e=>{S.net=e.target.value||null;NETSET=new Set(S.net?A.networks[S.net]:[]);if(S.net){S.sel=null;S.tract=null;hideAuto();}updateAll();};
+  ns.onchange=e=>{setNet(e.target.value||null);};
   $('#tabChord').onclick=()=>setPage('chord');$('#tab3d').onclick=()=>setPage('3d');
   $('#expandBtn').onclick=()=>{$('#main').classList.toggle('expanded');setTimeout(resize,0);};
   $('#guideBtn').onclick=openGuide;
@@ -763,7 +846,7 @@ function wire(){
   $('#mriOp').oninput=e=>{S.mriOp=+e.target.value;$('#mriOpV').textContent=Math.round(S.mriOp*100)+'%';sliceGroup.children.forEach(m=>m.material.opacity=S.mriOp);};
   $('#resetBtn').onclick=()=>{location.hash='lang='+lang;location.reload();};
   $('#pngBtn').onclick=()=>{renderer.render(scene,camera);const a=document.createElement('a');a.href=renderer.domElement.toDataURL('image/png');a.download='atlas_3d.png';a.click();};
-  $('#closeInfo').onclick=clearSel;
+  $('#closeInfo').onclick=()=>{if(S.sel||S.tract||S.net){S.more=false;renderInfo();}else clearSel();};
   $$('.sec>h3').forEach(h=>h.onclick=()=>h.parentElement.classList.toggle('closed'));
   controls.addEventListener('end',saveHash);
   ['#left','#cfgPanel','#legWrap','#layerBar','#viewBar'].forEach(q=>{const e=$(q);if(!e)return;e.addEventListener('change',()=>saveHash());
@@ -1140,7 +1223,7 @@ function loop(){requestAnimationFrame(loop);if(VIEW==='chord')return;tickFlows()
   const q=loadHash();
   $('#sep').value=S.sep;$('#opac').value=S.opac;$('#hemL').checked=S.hem.L;$('#hemR').checked=S.hem.R;
   $$('#modeSeg button').forEach(x=>x.classList.toggle('on',x.dataset.v===S.mode));
-  NETSET=new Set(S.net?A.networks[S.net]:[]);wire();resize();if(S.layer==='subcort'){S.connAnat=S.connFunc=false;$('#connAnat').checked=false;$('#connFunc').checked=false;if(!new URLSearchParams(location.hash.slice(1)).get('op'))S.opac=0.2;}else{S.connFunc=true;$('#connFunc').checked=true;}syncLayerUI();
+  wire();resize();if(S.net)setNet(S.net);if(S.layer==='subcort'){S.connAnat=S.connFunc=false;$('#connAnat').checked=false;$('#connFunc').checked=false;if(!new URLSearchParams(location.hash.slice(1)).get('op'))S.opac=0.2;}else{S.connFunc=true;$('#connFunc').checked=true;}syncLayerUI();
   try{const buf=await decode();buildBrain(buf);}catch(e){$('#loading').innerHTML='Error: '+esc(e.message);console.error(e);return;}
   applyHem();applySep();applyOpac();if(LS.on){LS.autoShow=!location.hash.includes('tracts=');}
   (q.get('tracts')||'').split(',').filter(id=>TRBYID[id]).forEach(id=>setTractVisible(id,true));
